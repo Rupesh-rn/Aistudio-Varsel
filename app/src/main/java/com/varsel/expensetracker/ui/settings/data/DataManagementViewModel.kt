@@ -29,6 +29,7 @@ enum class ExportPeriod(val label: String) {
     CURRENT_MONTH("Current Month"),
     LAST_3_MONTHS("Last 3 Months"),
     LAST_6_MONTHS("Last 6 Months"),
+    LAST_12_MONTHS("Last 12 Months"),
     ALL_TIME("All Time")
 }
 
@@ -100,6 +101,7 @@ class DataManagementViewModel @Inject constructor(
             ExportPeriod.CURRENT_MONTH -> now.withDayOfMonth(1)
             ExportPeriod.LAST_3_MONTHS -> now.minusMonths(2).withDayOfMonth(1)
             ExportPeriod.LAST_6_MONTHS -> now.minusMonths(5).withDayOfMonth(1)
+            ExportPeriod.LAST_12_MONTHS -> now.minusMonths(11).withDayOfMonth(1)
             ExportPeriod.ALL_TIME -> LocalDate.MIN
         }
 

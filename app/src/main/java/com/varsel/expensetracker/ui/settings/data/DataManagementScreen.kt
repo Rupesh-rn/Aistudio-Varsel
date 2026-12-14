@@ -25,7 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DataManagementScreen(
     onBackClick: () -> Unit,
@@ -157,15 +157,23 @@ fun DataManagementScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
                         // Period Filter Chips
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             ExportPeriod.entries.forEach { period ->
                                 FilterChip(
                                     selected = uiState.selectedPeriod == period,
                                     onClick = { viewModel.onSelectPeriod(period) },
-                                    label = { Text(period.label, style = MaterialTheme.typography.labelSmall) },
+                                    label = {
+                                        Text(
+                                            text = period.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    },
                                     modifier = Modifier.testTag("period_chip_${period.name.lowercase()}")
                                 )
                             }
