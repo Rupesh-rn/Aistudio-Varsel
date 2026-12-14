@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.varsel.expensetracker.BuildConfig
 import com.varsel.expensetracker.ui.more.MoreMenuItem
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -213,7 +214,7 @@ fun SettingsScreen(
                         title = "About Varsel",
                         subtitle = "GitHub repo, version info & privacy guarantee",
                         showDivider = false,
-                        badgeText = "v1.0.0",
+                        badgeText = "v${BuildConfig.VERSION_NAME}",
                         onClick = onAboutClick
                     )
                 }
@@ -222,6 +223,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(28.dp))
 
             // App Tagline Footer
+            val buildLabel = if (BuildConfig.DEBUG) "Debug Build" else "Release Build"
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -234,7 +236,7 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Version 1.0.0 (Release Build)",
+                    text = "Version ${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE} ($buildLabel)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 )

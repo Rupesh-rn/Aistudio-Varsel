@@ -42,8 +42,8 @@ import javax.inject.Provider
         BudgetEntity::class,
         RecurringItemEntity::class
     ],
-    version = 21,
-    exportSchema = false
+    version = AppDatabase.DATABASE_VERSION,
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
@@ -70,6 +70,31 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
 
+        const val DATABASE_VERSION = 21
+
+        private fun addColumnIfMissing(
+            database: SupportSQLiteDatabase,
+            table: String,
+            column: String,
+            columnDefinition: String
+        ) {
+            val cursor = database.query("PRAGMA table_info($table)")
+            val hasColumn = cursor.use {
+                val nameIdx = it.getColumnIndex("name")
+                var found = false
+                while (it.moveToNext()) {
+                    if (nameIdx >= 0 && it.getString(nameIdx).equals(column, ignoreCase = true)) {
+                        found = true
+                        break
+                    }
+                }
+                found
+            }
+            if (!hasColumn) {
+                database.execSQL("ALTER TABLE $table ADD COLUMN $column $columnDefinition")
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL(
@@ -95,11 +120,16 @@ abstract class AppDatabase : RoomDatabase() {
                     """
                     CREATE TABLE IF NOT EXISTS custom_rules (
                         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        keyword TEXT NOT NULL,
-                        categoryName TEXT NOT NULL,
-                        matchType TEXT NOT NULL,
-                        createdAt INTEGER NOT NULL
+                        pattern TEXT NOT NULL,
+                        displayDescription TEXT NOT NULL,
+                        categoryName TEXT NOT NULL
                     )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS index_custom_rules_pattern
+                    ON custom_rules(pattern)
                     """.trimIndent()
                 )
             }
@@ -513,7 +543,7 @@ val MIGRATION_8_9 =
                 override fun migrate(
                     database: SupportSQLiteDatabase
                 ) {
-                    database.execSQL("ALTER TABLE budgets ADD COLUMN budgetType TEXT NOT NULL DEFAULT 'EXPENSE'")
+                    addColumnIfMissing(database, "budgets", "budgetType", "TEXT NOT NULL DEFAULT 'EXPENSE'")
                 }
             }
 
@@ -523,9 +553,9 @@ val MIGRATION_8_9 =
                 override fun migrate(
                     database: SupportSQLiteDatabase
                 ) {
-                    database.execSQL("ALTER TABLE loan_accounts ADD COLUMN interestType TEXT NOT NULL DEFAULT 'FIXED'")
-                    database.execSQL("ALTER TABLE loan_accounts ADD COLUMN benchmarkRate REAL")
-                    database.execSQL("ALTER TABLE loan_accounts ADD COLUMN spreadRate REAL")
+                    addColumnIfMissing(database, "loan_accounts", "interestType", "TEXT NOT NULL DEFAULT 'FIXED'")
+                    addColumnIfMissing(database, "loan_accounts", "benchmarkRate", "REAL")
+                    addColumnIfMissing(database, "loan_accounts", "spreadRate", "REAL")
                 }
             }
 
@@ -535,7 +565,7 @@ val MIGRATION_8_9 =
                 override fun migrate(
                     database: SupportSQLiteDatabase
                 ) {
-                    database.execSQL("ALTER TABLE loan_accounts ADD COLUMN repaymentType TEXT NOT NULL DEFAULT 'MONTHLY_EMI'")
+                    addColumnIfMissing(database, "loan_accounts", "repaymentType", "TEXT NOT NULL DEFAULT 'MONTHLY_EMI'")
                 }
             }
 
@@ -581,11 +611,11 @@ val MIGRATION_8_9 =
                     database: SupportSQLiteDatabase
                 ) {
                     // Add recurringItemId to transactions table with index
-                    database.execSQL("ALTER TABLE transactions ADD COLUMN recurringItemId INTEGER")
+                    addColumnIfMissing(database, "transactions", "recurringItemId", "INTEGER")
                     database.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_recurringItemId ON transactions(recurringItemId)")
 
                     // Add isVariableAmount to recurring_items table
-                    database.execSQL("ALTER TABLE recurring_items ADD COLUMN isVariableAmount INTEGER NOT NULL DEFAULT 0")
+                    addColumnIfMissing(database, "recurring_items", "isVariableAmount", "INTEGER NOT NULL DEFAULT 0")
                 }
             }
 
@@ -595,10 +625,33 @@ val MIGRATION_8_9 =
                 override fun migrate(
                     database: SupportSQLiteDatabase
                 ) {
-                    database.execSQL("ALTER TABLE transaction_link_groups ADD COLUMN isManuallySettled INTEGER NOT NULL DEFAULT 0")
-                    database.execSQL("ALTER TABLE transaction_link_groups ADD COLUMN expectedReimbursement REAL")
+                    addColumnIfMissing(database, "transaction_link_groups", "isManuallySettled", "INTEGER NOT NULL DEFAULT 0")
+                    addColumnIfMissing(database, "transaction_link_groups", "expectedReimbursement", "REAL")
                 }
             }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
+            MIGRATION_12_13,
+            MIGRATION_13_14,
+            MIGRATION_14_15,
+            MIGRATION_15_16,
+            MIGRATION_16_17,
+            MIGRATION_17_18,
+            MIGRATION_18_19,
+            MIGRATION_19_20,
+            MIGRATION_20_21
+        )
     }
     class SeedCallback(
         private val categoryDaoProvider: Provider<CategoryDao>

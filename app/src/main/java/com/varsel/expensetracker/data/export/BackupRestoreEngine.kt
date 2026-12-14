@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
 import androidx.room.withTransaction
+import com.varsel.expensetracker.BuildConfig
 import com.varsel.expensetracker.data.local.AppDatabase
 import com.varsel.expensetracker.data.local.entity.*
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +52,9 @@ class BackupRestoreEngine @Inject constructor(
         root.put("format", "VARSEL_BACKUP")
         root.put("version", 1)
         root.put("timestamp", System.currentTimeMillis())
-        root.put("appVersion", "1.0.0")
+        root.put("appVersion", BuildConfig.VERSION_NAME)
+        root.put("appVersionCode", BuildConfig.VERSION_CODE)
+        root.put("dbSchemaVersion", AppDatabase.DATABASE_VERSION)
         root.put("device", Build.MODEL ?: "Android")
 
         val dataObj = JSONObject()

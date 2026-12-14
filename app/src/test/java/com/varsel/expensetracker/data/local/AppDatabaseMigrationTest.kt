@@ -1,0 +1,365 @@
+package com.varsel.expensetracker.data.local
+
+import android.content.Context
+import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class AppDatabaseMigrationTest {
+
+    private lateinit var context: Context
+    private val testDbNames = mutableListOf<String>()
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+    }
+
+    @After
+    fun tearDown() {
+        testDbNames.forEach { dbName ->
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    private fun createVersionedDatabase(
+        dbName: String,
+        startVersion: Int,
+        onCreateSql: (SupportSQLiteDatabase) -> Unit
+    ) {
+        testDbNames.add(dbName)
+        context.deleteDatabase(dbName)
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(startVersion) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    onCreateSql(db)
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+
+        FrameworkSQLiteOpenHelperFactory().create(config).use { helper ->
+            helper.writableDatabase.close()
+        }
+    }
+
+    @Test
+    fun `exported Room schema exists and matches current DATABASE_VERSION`() {
+        val schemaRelative = "schemas/com.varsel.expensetracker.data.local.AppDatabase/${AppDatabase.DATABASE_VERSION}.json"
+        val schemaFile = listOf(
+            File(schemaRelative),
+            File("app/$schemaRelative")
+        ).firstOrNull { it.exists() }
+
+        assertNotNull("Expected exported Room schema file at $schemaRelative", schemaFile)
+
+        val root = JSONObject(schemaFile!!.readText())
+        val dbObj = root.getJSONObject("database")
+        assertEquals(AppDatabase.DATABASE_VERSION, dbObj.getInt("version"))
+
+        val entities = dbObj.getJSONArray("entities")
+        val tableNames = (0 until entities.length()).map { idx ->
+            entities.getJSONObject(idx).getString("tableName")
+        }.toSet()
+
+        assertTrue(tableNames.contains("transactions"))
+        assertTrue(tableNames.contains("categories"))
+        assertTrue(tableNames.contains("custom_rules"))
+        assertTrue(tableNames.contains("statement_snapshots"))
+        assertTrue(tableNames.contains("transaction_link_groups"))
+        assertTrue(tableNames.contains("financial_event_allocations"))
+        assertTrue(tableNames.contains("loan_accounts"))
+        assertTrue(tableNames.contains("loan_payments"))
+        assertTrue(tableNames.contains("budgets"))
+        assertTrue(tableNames.contains("recurring_items"))
+    }
+
+    @Test
+    fun `migrate full chain from v1 to latest preserves existing transactions and categories`() = runBlocking {
+        val dbName = "migration_v1_to_latest.db"
+        createVersionedDatabase(dbName, startVersion = 1) { db ->
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    amount REAL NOT NULL,
+                    type TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    dateTimestamp INTEGER NOT NULL,
+                    referenceNumber TEXT,
+                    transactionFingerprint TEXT
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    colorHex TEXT NOT NULL,
+                    iconName TEXT NOT NULL,
+                    budgetLimit REAL NOT NULL,
+                    keywords TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO transactions (id, amount, type, description, category, dateTimestamp, referenceNumber, transactionFingerprint)
+                VALUES (101, 2450.75, 'EXPENSE', 'Groceries Market', 'Groceries', 1700000000000, 'REF101', 'fp_101')
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO categories (id, name, colorHex, iconName, budgetLimit, keywords)
+                VALUES (1, 'Groceries', '#4CAF50', 'ic_cart', 8000.0, 'MARKET,GROCERY')
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val txs = migratedDb.transactionDao().getAllTransactionsList()
+            assertEquals(1, txs.size)
+            assertEquals(101L, txs[0].id)
+            assertEquals(2450.75, txs[0].amount, 0.001)
+            assertEquals("Groceries Market", txs[0].description)
+            assertEquals("NORMAL", txs[0].role)
+
+            val categories = migratedDb.categoryDao().getAllCategoriesSnapshot()
+            assertTrue(categories.any { it.name == "Groceries" && it.budgetLimit == 8000.0 })
+            assertTrue(categories.any { it.name == "Salary" && it.type == "INCOME" })
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrate from v15 through v21 handles budgetType guard and retains loans and events`() = runBlocking {
+        val dbName = "migration_v15_to_latest.db"
+        createVersionedDatabase(dbName, startVersion = 15) { db ->
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    amount REAL NOT NULL,
+                    type TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    dateTimestamp INTEGER NOT NULL,
+                    referenceNumber TEXT,
+                    transactionFingerprint TEXT,
+                    accountId TEXT,
+                    accountLast4 TEXT,
+                    role TEXT NOT NULL DEFAULT 'NORMAL',
+                    transactionLinkId TEXT,
+                    transferLinkId TEXT,
+                    bankName TEXT,
+                    rawDescription TEXT
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_amount ON transactions(amount)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_transferLinkId ON transactions(transferLinkId)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_dateTimestamp ON transactions(dateTimestamp)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_referenceNumber ON transactions(referenceNumber)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    colorHex TEXT NOT NULL,
+                    iconName TEXT NOT NULL,
+                    budgetLimit REAL NOT NULL,
+                    keywords TEXT NOT NULL,
+                    type TEXT NOT NULL DEFAULT 'EXPENSE'
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS custom_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    pattern TEXT NOT NULL,
+                    displayDescription TEXT NOT NULL,
+                    categoryName TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_custom_rules_pattern ON custom_rules(pattern)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS statement_snapshots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    openingBalance REAL,
+                    endingBalance REAL,
+                    totalDebits REAL,
+                    totalCredits REAL,
+                    importedAt INTEGER NOT NULL,
+                    statementStartDate INTEGER,
+                    statementEndDate INTEGER,
+                    accountId TEXT,
+                    accountLast4 TEXT,
+                    bankName TEXT,
+                    ifscCode TEXT
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS transaction_link_groups (
+                    transactionLinkId TEXT NOT NULL,
+                    groupName TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    PRIMARY KEY(transactionLinkId)
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS financial_event_allocations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    transactionId INTEGER NOT NULL,
+                    transactionLinkId TEXT NOT NULL,
+                    allocatedAmount REAL NOT NULL,
+                    createdAt INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_financial_event_allocations_transactionId ON financial_event_allocations(transactionId)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_financial_event_allocations_transactionLinkId ON financial_event_allocations(transactionLinkId)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_financial_event_allocations_transactionId_transactionLinkId ON financial_event_allocations(transactionId, transactionLinkId)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS loan_accounts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    loanType TEXT NOT NULL,
+                    principal REAL NOT NULL,
+                    annualInterestRate REAL NOT NULL,
+                    emiAmount REAL NOT NULL,
+                    totalTenureMonths INTEGER NOT NULL,
+                    startDateTimestamp INTEGER NOT NULL,
+                    collateralOrNotes TEXT,
+                    status TEXT NOT NULL DEFAULT 'ACTIVE',
+                    linkedBankAccountId TEXT,
+                    bankAccountLast4 TEXT,
+                    lenderName TEXT,
+                    loanAccountNumber TEXT,
+                    createdAt INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS loan_payments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    loanId INTEGER NOT NULL,
+                    paymentDateTimestamp INTEGER NOT NULL,
+                    amount REAL NOT NULL,
+                    principalComponent REAL NOT NULL,
+                    interestComponent REAL NOT NULL,
+                    paymentType TEXT NOT NULL DEFAULT 'REGULAR_EMI',
+                    linkedTransactionId INTEGER,
+                    notes TEXT,
+                    createdAt INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_loan_payments_loanId ON loan_payments(loanId)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_loan_payments_linkedTransactionId ON loan_payments(linkedTransactionId)")
+
+            // v15 budgets table ALREADY contains budgetType, exercising MIGRATION_15_16's idempotent guard
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS budgets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    categoryName TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    period TEXT NOT NULL DEFAULT 'MONTHLY',
+                    startDayOfMonth INTEGER NOT NULL DEFAULT 1,
+                    limitTotalType TEXT NOT NULL DEFAULT 'CONTRIBUTED',
+                    spendingLimitType TEXT NOT NULL DEFAULT 'FIXED',
+                    budgetType TEXT NOT NULL DEFAULT 'EXPENSE',
+                    colorHex TEXT,
+                    iconName TEXT,
+                    createdAt INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+
+            db.execSQL(
+                """
+                INSERT INTO budgets (id, name, categoryName, amount, period, startDayOfMonth, limitTotalType, spendingLimitType, budgetType, createdAt)
+                VALUES (1, 'Monthly Food', 'Dining & Food', 12000.0, 'MONTHLY', 1, 'CONTRIBUTED', 'FIXED', 'EXPENSE', 1700000000000)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO loan_accounts (id, name, loanType, principal, annualInterestRate, emiAmount, totalTenureMonths, startDateTimestamp, status, createdAt)
+                VALUES (7, 'Car Loan', 'CAR_LOAN', 650000.0, 9.1, 14500.0, 60, 1690000000000, 'ACTIVE', 1690000000000)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO transaction_link_groups (transactionLinkId, groupName, category, createdAt)
+                VALUES ('trip_goa', 'Goa Trip', 'Travel', 1700000000000)
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val budgets = migratedDb.budgetDao().getAllBudgetsList()
+            assertEquals(1, budgets.size)
+            assertEquals("Monthly Food", budgets[0].name)
+            assertEquals("EXPENSE", budgets[0].budgetType)
+
+            val loans = migratedDb.loanAccountDao().getAllLoanAccountsList()
+            assertEquals(1, loans.size)
+            assertEquals("Car Loan", loans[0].name)
+            assertEquals("FIXED", loans[0].interestType)
+            assertEquals("MONTHLY_EMI", loans[0].repaymentType)
+
+            val groups = migratedDb.transactionLinkGroupDao().getAllGroupsList()
+            assertEquals(1, groups.size)
+            assertEquals("Goa Trip", groups[0].groupName)
+            assertEquals(false, groups[0].isManuallySettled)
+            assertEquals(null, groups[0].expectedReimbursement)
+        } finally {
+            migratedDb.close()
+        }
+    }
+}

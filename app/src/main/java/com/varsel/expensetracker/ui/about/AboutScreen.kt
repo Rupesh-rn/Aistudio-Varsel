@@ -34,7 +34,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.varsel.expensetracker.BuildConfig
 import com.varsel.expensetracker.R
+import com.varsel.expensetracker.data.local.AppDatabase
 
 private const val GITHUB_REPO_URL = "https://github.com/jeobida/varsel"
 
@@ -154,9 +156,14 @@ fun AboutScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    val buildChannel = if (BuildConfig.DEBUG) "Debug" else "Signed Release"
                     DetailRow(label = "Application Name", value = "Varsel Expense Tracker")
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                    DetailRow(label = "Version", value = "1.0.0 (Release)")
+                    DetailRow(label = "Version", value = "${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    DetailRow(label = "Build Channel", value = buildChannel)
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    DetailRow(label = "Database Schema", value = "v${AppDatabase.DATABASE_VERSION} (Encrypted)")
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     DetailRow(label = "License", value = "MIT Open Source License")
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -238,7 +245,7 @@ private fun AppIdentityHero() {
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
             ) {
                 Text(
-                    text = "v1.0.0 • Open Source",
+                    text = "v${BuildConfig.VERSION_NAME} • Open Source",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,

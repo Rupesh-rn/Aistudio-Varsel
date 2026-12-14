@@ -1,9 +1,37 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
+}
+
+val versionPropsFile = rootProject.file("version.properties")
+val versionProps = Properties().apply {
+    require(versionPropsFile.exists()) {
+        "Missing central version.properties at ${versionPropsFile.absolutePath}"
+    }
+    versionPropsFile.inputStream().use { load(it) }
+}
+
+val versionMajor = versionProps.getProperty("VERSION_MAJOR")?.trim()?.toIntOrNull()
+    ?: error("VERSION_MAJOR must be a valid integer in version.properties")
+val versionMinor = versionProps.getProperty("VERSION_MINOR")?.trim()?.toIntOrNull()
+    ?: error("VERSION_MINOR must be a valid integer in version.properties")
+val versionPatch = versionProps.getProperty("VERSION_PATCH")?.trim()?.toIntOrNull()
+    ?: error("VERSION_PATCH must be a valid integer in version.properties")
+
+require(versionMajor >= 1) { "VERSION_MAJOR must be >= 1 (was $versionMajor)" }
+require(versionMinor in 0..99) { "VERSION_MINOR must be in 0..99 (was $versionMinor)" }
+require(versionPatch in 0..99) { "VERSION_PATCH must be in 0..99 (was $versionPatch)" }
+
+val computedVersionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch
+val computedVersionName = "$versionMajor.$versionMinor.$versionPatch"
+
+require(computedVersionCode > 6) {
+    "computedVersionCode ($computedVersionCode) must remain strictly > legacy versionCode 6 for in-place updates"
 }
 
 android {
@@ -14,8 +42,8 @@ android {
         applicationId = "com.varsel.expensetracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = computedVersionCode
+        versionName = computedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -112,6 +140,19 @@ android {
         compose = true
         buildConfig = true
     }
+
+    sourceSets {
+        getByName("test").assets.srcDir("$projectDir/schemas")
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.incremental", "true")
 }
 
 dependencies {
@@ -143,6 +184,9 @@ dependencies {
     // Testing
     testImplementation(libs.junit)
     testImplementation("org.json:json:20231013")
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 
