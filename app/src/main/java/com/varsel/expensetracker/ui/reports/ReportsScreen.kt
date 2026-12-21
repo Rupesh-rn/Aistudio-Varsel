@@ -96,6 +96,9 @@ fun ReportsScreen(
         onNextMonth =
             viewModel::nextMonth,
 
+        onSelectMonth =
+            viewModel::selectMonth,
+
         onFilterClick = {
             filterSheetVisible = true
         },
@@ -231,6 +234,7 @@ private fun ReportsScreenContent(
     onExportClick: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onSelectMonth: (java.time.YearMonth) -> Unit,
     onFilterClick: () -> Unit,
     onTabSelected: (ReportsTab) -> Unit,
     onComparisonWindowSelected: (ComparisonWindow) -> Unit,
@@ -294,6 +298,9 @@ private fun ReportsScreenContent(
                         onComparisonWindowSelected = onComparisonWindowSelected,
                         onPreviousPeriod = onPreviousMonth,
                         onNextPeriod = onNextMonth,
+                        selectedMonth = uiState.selectedMonth,
+                        disableFutureMonths = uiState.periodFilter == PeriodFilter.YEAR_TO_DATE,
+                        onSelectMonth = onSelectMonth,
                         onFilterClick = onFilterClick,
                         onBackClick = onBackClick,
                         onExportClick = onExportClick,
@@ -360,13 +367,9 @@ private fun ReportsScreenContent(
                                                     isVisible = uiState.isExpenseSelectionMode,
                                                     selectedCategories = uiState.selectedExpenseCategories,
                                                     totalCategoriesCount = uiState.expenseCategories.count { it.totalAmount > 0.0 },
-                                                    matchedCategoriesCount = uiState.selectedExpenseCategoryModels.size,
-                                                    selectedTotal = uiState.selectedExpenseTotal,
-                                                    percentOfTotal = uiState.selectedExpensePercentage,
                                                     onRemoveCategory = onRemoveSelectedExpenseCategory,
                                                     onSelectAll = onSelectAllExpenseCategories,
-                                                    onClearAll = onClearExpenseCategorySelection,
-                                                    onInspectSingleCategory = onInspectExpenseCategory
+                                                    onClearAll = onClearExpenseCategorySelection
                                                 )
 
                                                 ExpenseCategoryList(
