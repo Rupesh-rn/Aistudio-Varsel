@@ -70,6 +70,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
 
+        const val DATABASE_NAME = "encrypted_expense_tracker.db"
         const val DATABASE_VERSION = 22
 
         private fun addColumnIfMissing(

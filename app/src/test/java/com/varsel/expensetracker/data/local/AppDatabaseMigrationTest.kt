@@ -418,4 +418,54 @@ class AppDatabaseMigrationTest {
             migratedDb.close()
         }
     }
+
+    @Test
+    fun `opening higher version database without destructive downgrade throws and preserves rows`() {
+        val dbName = "downgrade_protection_test.db"
+        val futureVersion = AppDatabase.DATABASE_VERSION + 1
+
+        createVersionedDatabase(dbName, startVersion = futureVersion) { db ->
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS user_sentinel (
+                    id INTEGER PRIMARY KEY NOT NULL,
+                    note TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("INSERT INTO user_sentinel (id, note) VALUES (1, 'must_not_be_erased')")
+        }
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        var threwDowngradeError = false
+        try {
+            db.openHelper.writableDatabase
+        } catch (e: IllegalStateException) {
+            threwDowngradeError = true
+        } finally {
+            db.close()
+        }
+
+        assertTrue("Expected IllegalStateException on database downgrade instead of silent wipe", threwDowngradeError)
+
+        // Verify raw SQLite file still retains original rows untouched
+        val verifyConfig = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(futureVersion) {
+                override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+
+        FrameworkSQLiteOpenHelperFactory().create(verifyConfig).use { helper ->
+            helper.readableDatabase.query("SELECT note FROM user_sentinel WHERE id = 1").use { cursor ->
+                assertTrue("Expected existing row to remain preserved after blocked downgrade", cursor.moveToFirst())
+                assertEquals("must_not_be_erased", cursor.getString(0))
+            }
+        }
+    }
 }
