@@ -51,12 +51,12 @@ fun BottomNavigationBar(
                 .wrapContentWidth()
                 .testTag("floating_nav_bar"),
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = 8.dp,
             border = BorderStroke(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             )
         ) {
             Row(

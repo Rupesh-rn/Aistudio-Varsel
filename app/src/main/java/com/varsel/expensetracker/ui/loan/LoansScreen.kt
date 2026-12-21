@@ -53,7 +53,10 @@ fun LoansScreen(
         }
     }
 
+    val floatingNavPadding = com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding.current
+
     Scaffold(
+        contentWindowInsets = if (floatingNavPadding > 0.dp) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             TopAppBar(
                 title = {
@@ -79,7 +82,8 @@ fun LoansScreen(
             FloatingActionButton(
                 onClick = onAddLoanClick,
                 containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(bottom = floatingNavPadding)
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = "Add Loan")
             }
@@ -96,10 +100,13 @@ fun LoansScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = padding.calculateTopPadding() + 16.dp,
+                    bottom = (if (floatingNavPadding > 0.dp) floatingNavPadding else padding.calculateBottomPadding()) + 88.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Portfolio Summary Card

@@ -3,18 +3,28 @@ package com.varsel.expensetracker.ui.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+
+/**
+ * Provides the vertical bottom clearance required by the overlaid floating navigation pill
+ * (including the system gesture/navigation bar inset) so tab screens can apply it inside
+ * their own scrollable contentPadding and FAB offsets instead of clipping the outer viewport.
+ */
+val LocalFloatingNavPadding = staticCompositionLocalOf { 0.dp }
 
 @Composable
 fun AppShell(
@@ -26,19 +36,23 @@ fun AppShell(
     onDestinationSelected: (AppDestination) -> Unit,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val layoutDirection = LocalLayoutDirection.current
-
     if (showBottomBar && isFloatingNavBar) {
-        val floatingExtraBottom = if (showNavLabels) 88.dp else 72.dp
+        val navBarBottomInset = WindowInsets.navigationBars
+            .asPaddingValues()
+            .calculateBottomPadding()
+        val floatingPillClearance = navBarBottomInset + (if (showNavLabels) 88.dp else 72.dp)
+
         Box(modifier = Modifier.fillMaxSize()) {
-            Scaffold { padding ->
-                val adjustedPadding = PaddingValues(
-                    start = padding.calculateStartPadding(layoutDirection),
-                    top = padding.calculateTopPadding(),
-                    end = padding.calculateEndPadding(layoutDirection),
-                    bottom = padding.calculateBottomPadding() + floatingExtraBottom
+            // Apply only top + horizontal insets to the screen container so bottom content
+            // scrolls seamlessly edge-to-edge behind the floating navigation pill.
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 )
-                content(adjustedPadding)
+            ) { padding ->
+                CompositionLocalProvider(LocalFloatingNavPadding provides floatingPillClearance) {
+                    content(padding)
+                }
             }
 
             BottomNavigationBar(
@@ -67,7 +81,9 @@ fun AppShell(
                 }
             }
         ) { padding ->
-            content(padding)
+            CompositionLocalProvider(LocalFloatingNavPadding provides 0.dp) {
+                content(padding)
+            }
         }
     }
 }
