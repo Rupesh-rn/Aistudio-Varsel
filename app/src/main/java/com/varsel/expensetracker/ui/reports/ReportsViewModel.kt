@@ -498,16 +498,81 @@ private fun updateSelectedMonth(
             _uiState.value.copy(
                 selectedFlow = flow,
                 selectedExpenseCategory = null,
+                isExpenseSelectionMode = false,
+                selectedExpenseCategories = emptySet(),
                 selectedIncomeCategory = null,
                 drillDownState = CategoryDrillDownState()
             )
     }
 
+    fun toggleExpenseSelectionMode() {
+        val current = _uiState.value
+        val nextMode = !current.isExpenseSelectionMode
+        _uiState.value = current.copy(
+            isExpenseSelectionMode = nextMode,
+            selectedExpenseCategory = null,
+            selectedExpenseCategories = if (nextMode) current.selectedExpenseCategories else emptySet()
+        )
+    }
+
+    fun enterExpenseSelectionModeWith(category: String) {
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            isExpenseSelectionMode = true,
+            selectedExpenseCategory = null,
+            selectedExpenseCategories = current.selectedExpenseCategories + category
+        )
+    }
+
+    fun toggleExpenseCategorySelection(category: String) {
+        val current = _uiState.value
+        val updated = if (category in current.selectedExpenseCategories) {
+            current.selectedExpenseCategories - category
+        } else {
+            current.selectedExpenseCategories + category
+        }
+        _uiState.value = current.copy(
+            isExpenseSelectionMode = true,
+            selectedExpenseCategory = null,
+            selectedExpenseCategories = updated
+        )
+    }
+
+    fun selectAllExpenseCategories() {
+        val current = _uiState.value
+        val allCategories = current.expenseCategories
+            .filter { it.totalAmount > 0.0 }
+            .map { it.category }
+            .toSet()
+        _uiState.value = current.copy(
+            isExpenseSelectionMode = true,
+            selectedExpenseCategory = null,
+            selectedExpenseCategories = allCategories
+        )
+    }
+
+    fun clearExpenseCategorySelection() {
+        _uiState.value = _uiState.value.copy(
+            selectedExpenseCategory = null,
+            selectedExpenseCategories = emptySet()
+        )
+    }
+
     fun selectExpenseCategory(
         category: String?
     ) {
+        val current = _uiState.value
+        if (current.isExpenseSelectionMode) {
+            if (category == null) {
+                clearExpenseCategorySelection()
+            } else {
+                toggleExpenseCategorySelection(category)
+            }
+            return
+        }
+
         _uiState.value =
-            _uiState.value.copy(
+            current.copy(
                 selectedExpenseCategory = category
             )
         if (category != null) {
@@ -649,10 +714,11 @@ private fun updateSelectedMonth(
     }
 
     fun dismissCategoryDrillDown() {
-        _uiState.value = _uiState.value.copy(
-            selectedExpenseCategory = null,
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            selectedExpenseCategory = if (current.isExpenseSelectionMode) current.selectedExpenseCategory else null,
             selectedIncomeCategory = null,
-            drillDownState = _uiState.value.drillDownState.copy(isVisible = false)
+            drillDownState = current.drillDownState.copy(isVisible = false)
         )
     }
 
@@ -811,6 +877,8 @@ private fun updateSelectedMonth(
         _uiState.value =
             _uiState.value.copy(
                 selectedExpenseCategory = null,
+                isExpenseSelectionMode = false,
+                selectedExpenseCategories = emptySet(),
                 selectedIncomeCategory = null,
                 drillDownState = CategoryDrillDownState()
             )

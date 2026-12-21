@@ -26,6 +26,7 @@ import com.varsel.expensetracker.ui.reports.components.CategoryComparisonView
 import com.varsel.expensetracker.ui.reports.components.CategoryDrillDownBottomSheet
 import com.varsel.expensetracker.ui.reports.components.ExpenseCategoryChart
 import com.varsel.expensetracker.ui.reports.components.ExpenseCategoryList
+import com.varsel.expensetracker.ui.reports.components.ExpenseCategorySelectionSummary
 import com.varsel.expensetracker.ui.reports.components.FinancialEventsCard
 import com.varsel.expensetracker.ui.reports.components.IncomeCategoryChart
 import com.varsel.expensetracker.ui.reports.components.IncomeCategoryList
@@ -123,6 +124,25 @@ fun ReportsScreen(
             }
         },
 
+        onToggleExpenseSelectionMode =
+            viewModel::toggleExpenseSelectionMode,
+
+        onExpenseCategoryLongPress =
+            viewModel::enterExpenseSelectionModeWith,
+
+        onRemoveSelectedExpenseCategory =
+            viewModel::toggleExpenseCategorySelection,
+
+        onSelectAllExpenseCategories =
+            viewModel::selectAllExpenseCategories,
+
+        onClearExpenseCategorySelection =
+            viewModel::clearExpenseCategorySelection,
+
+        onInspectExpenseCategory = { category ->
+            viewModel.openCategoryDrillDown(category, ReportsFlow.EXPENSES)
+        },
+
         onIncomeCategorySelected = {
             if (it == null) {
                 viewModel.clearCategorySelection()
@@ -218,6 +238,12 @@ private fun ReportsScreenContent(
     onComparisonCategoryClick: (String) -> Unit,
     onFlowSelected: (ReportsFlow) -> Unit,
     onExpenseCategorySelected: (String?) -> Unit,
+    onToggleExpenseSelectionMode: () -> Unit,
+    onExpenseCategoryLongPress: (String) -> Unit,
+    onRemoveSelectedExpenseCategory: (String) -> Unit,
+    onSelectAllExpenseCategories: () -> Unit,
+    onClearExpenseCategorySelection: () -> Unit,
+    onInspectExpenseCategory: (String) -> Unit,
     onIncomeCategorySelected: (String?) -> Unit,
     onFinancialEventClick: (String) -> Unit,
     onEventStatusFilterSelected: (FinancialEventStatusFilter) -> Unit,
@@ -324,13 +350,33 @@ private fun ReportsScreenContent(
                                                 ExpenseCategoryChart(
                                                     categories = uiState.expenseCategories,
                                                     selectedCategory = uiState.selectedExpenseCategory,
-                                                    onCategoryClick = onExpenseCategorySelected
+                                                    selectedCategories = uiState.selectedExpenseCategories,
+                                                    isSelectionMode = uiState.isExpenseSelectionMode,
+                                                    onCategoryClick = onExpenseCategorySelected,
+                                                    onClearSelection = onClearExpenseCategorySelection
+                                                )
+
+                                                ExpenseCategorySelectionSummary(
+                                                    isVisible = uiState.isExpenseSelectionMode,
+                                                    selectedCategories = uiState.selectedExpenseCategories,
+                                                    totalCategoriesCount = uiState.expenseCategories.count { it.totalAmount > 0.0 },
+                                                    matchedCategoriesCount = uiState.selectedExpenseCategoryModels.size,
+                                                    selectedTotal = uiState.selectedExpenseTotal,
+                                                    percentOfTotal = uiState.selectedExpensePercentage,
+                                                    onRemoveCategory = onRemoveSelectedExpenseCategory,
+                                                    onSelectAll = onSelectAllExpenseCategories,
+                                                    onClearAll = onClearExpenseCategorySelection,
+                                                    onInspectSingleCategory = onInspectExpenseCategory
                                                 )
 
                                                 ExpenseCategoryList(
                                                     categories = uiState.expenseCategories,
                                                     selectedCategory = uiState.selectedExpenseCategory,
-                                                    onCategorySelected = onExpenseCategorySelected
+                                                    selectedCategories = uiState.selectedExpenseCategories,
+                                                    isSelectionMode = uiState.isExpenseSelectionMode,
+                                                    onToggleSelectionMode = onToggleExpenseSelectionMode,
+                                                    onCategorySelected = onExpenseCategorySelected,
+                                                    onCategoryLongPress = onExpenseCategoryLongPress
                                                 )
                                             }
                                         }
