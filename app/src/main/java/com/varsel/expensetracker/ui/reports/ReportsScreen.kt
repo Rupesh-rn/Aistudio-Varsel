@@ -313,21 +313,29 @@ private fun ReportsScreenContent(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.background,
-                        shadowElevation = if (scrollState.value > 0) 3.dp else 0.dp
+                        shadowElevation = 0.dp
                     ) {
-                        ReportsStickyControls(
-                            selectedTab = uiState.currentTab,
-                            onTabSelected = onTabSelected,
-                            selectedFlow = if (uiState.currentTab == ReportsTab.COMPARE) uiState.comparisonFlow else uiState.selectedFlow,
-                            onFlowSelected = { flow ->
-                                if (uiState.currentTab == ReportsTab.COMPARE) {
-                                    onComparisonFlowSelected(flow)
-                                } else {
-                                    onFlowSelected(flow)
-                                }
-                            },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            ReportsStickyControls(
+                                selectedTab = uiState.currentTab,
+                                onTabSelected = onTabSelected,
+                                selectedFlow = if (uiState.currentTab == ReportsTab.COMPARE) uiState.comparisonFlow else uiState.selectedFlow,
+                                onFlowSelected = { flow ->
+                                    if (uiState.currentTab == ReportsTab.COMPARE) {
+                                        onComparisonFlowSelected(flow)
+                                    } else {
+                                        onFlowSelected(flow)
+                                    }
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                            if (scrollState.value > 0) {
+                                androidx.compose.material3.HorizontalDivider(
+                                    thickness = 0.6.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                            }
+                        }
                     }
 
                     // Scrollable Report Body

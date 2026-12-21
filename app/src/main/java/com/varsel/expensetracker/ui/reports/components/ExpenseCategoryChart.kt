@@ -136,17 +136,17 @@ fun ExpenseCategoryChart(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(230.dp),
+                .height(220.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(
                 modifier = Modifier
-                    .height(220.dp)
+                    .height(212.dp)
                     .fillMaxWidth()
                     .pointerInput(validCategories, total) {
                         detectTapGestures { offset ->
@@ -157,10 +157,10 @@ fun ExpenseCategoryChart(
                             val dy = offset.y - centerY
                             val dist = sqrt(dx * dx + dy * dy)
 
-                            val selectedStrokeWidth = 40.dp.toPx()
+                            val selectedStrokeWidth = 34.dp.toPx()
                             val diameter = minOf(size.width, size.height) - selectedStrokeWidth
-                            val outerRadius = diameter / 2f + selectedStrokeWidth / 2f
-                            val innerRadius = diameter / 2f - selectedStrokeWidth / 2f
+                            val outerRadius = diameter / 2f + selectedStrokeWidth / 2f + 8.dp.toPx()
+                            val innerRadius = diameter / 2f - selectedStrokeWidth / 2f - 8.dp.toPx()
 
                             if (dist in innerRadius..outerRadius) {
                                 val angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
@@ -182,8 +182,8 @@ fun ExpenseCategoryChart(
                         }
                     }
             ) {
-                val defaultStrokeWidth = 30.dp.toPx()
-                val selectedStrokeWidth = 40.dp.toPx()
+                val defaultStrokeWidth = 25.dp.toPx()
+                val selectedStrokeWidth = 33.dp.toPx()
 
                 val diameter = minOf(size.width, size.height) - selectedStrokeWidth
                 val left = (size.width - diameter) / 2f
@@ -200,12 +200,12 @@ fun ExpenseCategoryChart(
                     val isSelected = category.category in activeSelection
 
                     val alpha = if (hasActiveSelection && !isSelected) {
-                        0.22f
+                        0.2f
                     } else {
                         1f
                     }
 
-                    val sliceGap = if (hasMultiple && currentProgress > 0.5f) 2.5f else 0f
+                    val sliceGap = if (hasMultiple && currentProgress > 0.5f) 1.6f else 0f
                     val effectiveSweep = max(0.1f, sweep - sliceGap)
 
                     drawArc(
@@ -225,26 +225,22 @@ fun ExpenseCategoryChart(
                 }
             }
 
-            // Central Elevated Interactive Hub
-            Surface(
-                shape = CircleShape,
-                color = if (isDark) Color(0xFF0F172A).copy(alpha = 0.85f) else Color(0xFFFFFFFF).copy(alpha = 0.95f),
-                border = BorderStroke(
-                    1.dp,
-                    if (isDark) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0)
-                ),
-                modifier = Modifier.size(134.dp)
+            // Calm Flat Central Hub
+            Box(
+                modifier = Modifier
+                    .size(132.dp)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center
             ) {
                 Column(
-                    modifier = Modifier
-                        .padding(10.dp),
+                    modifier = Modifier.padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
                         text = centerLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp
                         ),
                         color = centerAccentColor,
@@ -255,8 +251,9 @@ fun ExpenseCategoryChart(
                     Text(
                         text = formatter.format(centerAmount),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = (-0.5).sp
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
+                            fontFeatureSettings = "tnum"
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -264,28 +261,23 @@ fun ExpenseCategoryChart(
                     )
 
                     if (selectedPercentage != null) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = centerAccentColor.copy(alpha = 0.16f),
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            Text(
-                                text = "%.1f%% of total".format(Locale.ENGLISH, selectedPercentage),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp
-                                ),
-                                color = centerAccentColor,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        Text(
+                            text = "%.1f%% of total".format(Locale.ENGLISH, selectedPercentage),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.5.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = centerAccentColor,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
                     } else {
                         Text(
                             text = if (isSelectionMode) "Tap slice to toggle" else "Tap slice to inspect",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp
+                                fontSize = 9.5.sp
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
@@ -302,7 +294,7 @@ fun ExpenseCategoryChart(
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable {
                         if (onClearSelection != null) {
                             onClearSelection()
@@ -314,12 +306,11 @@ fun ExpenseCategoryChart(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                    border = BorderStroke(1.dp, if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0))
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {

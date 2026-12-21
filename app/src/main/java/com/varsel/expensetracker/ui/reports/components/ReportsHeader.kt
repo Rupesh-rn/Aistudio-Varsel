@@ -96,12 +96,12 @@ fun ReportsHeader(
     var slideDirection by remember { mutableIntStateOf(0) }
     var showMonthPicker by remember { mutableStateOf(false) }
 
-    val cardBg = if (isDark) Color(0xFF1E293B).copy(alpha = 0.65f) else Color(0xFFF8FAFC)
-    val cardBorder = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
+    val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Top Navigation Row: Back Button + Title + Subtitle + Tactile Filter Button
         Row(
@@ -115,33 +115,35 @@ fun ReportsHeader(
                 modifier = Modifier.weight(1f)
             ) {
                 if (onBackClick != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isDark) Color(0xFF1E293B).copy(alpha = 0.8f) else Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, cardBorder)
+                    IconButton(
+                        onClick = onBackClick,
+                        modifier = Modifier.testTag("reports_back_button")
                     ) {
-                        IconButton(
-                            onClick = onBackClick,
-                            modifier = Modifier.testTag("reports_back_button")
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                                 contentDescription = "Back",
-                                tint = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155),
-                                modifier = Modifier.size(20.dp)
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = "Financial Reports",
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Black,
+                            fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.5).sp
                         ),
-                        color = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "Cash flow distribution & analytics",
@@ -155,26 +157,23 @@ fun ReportsHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Tactile Filter Pill
+                // Flat minimal Filter Pill
                 Surface(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .heightIn(min = 40.dp)
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable(onClick = onFilterClick),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = if (hasActiveAccountFilter) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                     } else {
-                        cardBg
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (hasActiveAccountFilter) MaterialTheme.colorScheme.primary else cardBorder
-                    )
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.FilterList,
@@ -182,9 +181,9 @@ fun ReportsHeader(
                             tint = if (hasActiveAccountFilter) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
 
                         if (hasActiveAccountFilter) {
@@ -199,38 +198,36 @@ fun ReportsHeader(
                         Text(
                             text = if (hasActiveAccountFilter) accountFilterLabel else "Filter",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp
                             ),
                             color = if (hasActiveAccountFilter) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
+                                MaterialTheme.colorScheme.onSurface
                             },
                             maxLines = 1
                         )
                     }
                 }
 
-                // Export Action Pill
+                // Export Action IconButton (accessible 48dp target)
                 if (onExportClick != null) {
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(onClick = onExportClick)
-                            .testTag("reports_export_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = cardBg,
-                        border = BorderStroke(1.dp, cardBorder)
+                    IconButton(
+                        onClick = onExportClick,
+                        modifier = Modifier.testTag("reports_export_button")
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.FileDownload,
                                 contentDescription = "Export report",
-                                tint = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -287,10 +284,10 @@ fun ReportsHeader(
                         )
                     }
                     .testTag("reports_month_swipe_card"),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = cardBg,
                 border = BorderStroke(1.dp, cardBorder),
-                tonalElevation = 1.dp
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier

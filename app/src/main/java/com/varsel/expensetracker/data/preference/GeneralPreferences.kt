@@ -82,7 +82,8 @@ data class GeneralConfig(
     val homeTransactionsFilter: String = "ALL",
     val homeBannerShowGreeting: Boolean = true,
     val homeBannerShowStatus: Boolean = true,
-    val homeLoansFilter: String = "ALL"
+    val homeLoansFilter: String = "ALL",
+    val hideBalance: Boolean = false
 )
 
 object GeneralPreferenceKeys {
@@ -104,6 +105,7 @@ object GeneralPreferenceKeys {
     val HOME_BANNER_SHOW_GREETING = booleanPreferencesKey("home_banner_show_greeting")
     val HOME_BANNER_SHOW_STATUS = booleanPreferencesKey("home_banner_show_status")
     val HOME_LOANS_FILTER = stringPreferencesKey("home_loans_filter")
+    val HIDE_BALANCE = booleanPreferencesKey("hide_balance")
 }
 
 @Singleton
@@ -204,6 +206,7 @@ val pinnedAccs = if (!pinnedAccsRaw.isNullOrBlank()) {
         val bannerGreeting = prefs[GeneralPreferenceKeys.HOME_BANNER_SHOW_GREETING] ?: true
         val bannerStatus = prefs[GeneralPreferenceKeys.HOME_BANNER_SHOW_STATUS] ?: true
         val loansFilter = prefs[GeneralPreferenceKeys.HOME_LOANS_FILTER] ?: "ALL"
+        val hideBalance = prefs[GeneralPreferenceKeys.HIDE_BALANCE] ?: false
 
         GeneralConfig(
             biometricTimeout = timeout,
@@ -223,7 +226,8 @@ val pinnedAccs = if (!pinnedAccsRaw.isNullOrBlank()) {
             homeTransactionsFilter = txnFilter,
             homeBannerShowGreeting = bannerGreeting,
             homeBannerShowStatus = bannerStatus,
-            homeLoansFilter = loansFilter
+            homeLoansFilter = loansFilter,
+            hideBalance = hideBalance
         )
     }
 
@@ -338,6 +342,12 @@ val pinnedAccs = if (!pinnedAccsRaw.isNullOrBlank()) {
     suspend fun setHomeLoansFilter(filter: String) {
         context.generalDataStore.edit { prefs ->
             prefs[GeneralPreferenceKeys.HOME_LOANS_FILTER] = filter
+        }
+    }
+
+    suspend fun setHideBalance(hidden: Boolean) {
+        context.generalDataStore.edit { prefs ->
+            prefs[GeneralPreferenceKeys.HIDE_BALANCE] = hidden
         }
     }
 }

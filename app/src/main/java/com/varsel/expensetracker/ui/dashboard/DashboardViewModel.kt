@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 import com.varsel.expensetracker.data.repository.DataQualityRepository
@@ -83,6 +85,9 @@ class DashboardViewModel @Inject constructor(
     val errorEvents = _errorEvents.receiveAsFlow()
 
     private var dashboardLoadJob: Job? = null
+    private val balanceVisibilityMutex = Mutex()
+    @Volatile
+    private var pendingHideBalance: Boolean? = null
 
     val categories: StateFlow<List<CategoryEntity>> = categoryDao.getAllCategories()
         .catch { e ->
@@ -295,6 +300,14 @@ class DashboardViewModel @Inject constructor(
                     else -> baseDashboard.recentTransactions
                 }.take(if (generalConfig.homeTransactionsCount > 0) generalConfig.homeTransactionsCount else 5)
 
+                val persistedHidden = generalConfig.hideBalance
+                val resolvedHidden = pendingHideBalance?.let { pending ->
+                    if (persistedHidden == pending) {
+                        pendingHideBalance = null
+                    }
+                    pending
+                } ?: persistedHidden
+
                 _uiState.update { current ->
                     baseDashboard.copy(
                         balanceSummary = baseDashboard.balanceSummary.copy(accounts = configuredAccounts),
@@ -312,7 +325,7 @@ class DashboardViewModel @Inject constructor(
                         totalBudgetSpent = totalBudgetSpent,
                         totalGoalTarget = totalGoalTarget,
                         totalGoalSaved = totalGoalSaved,
-                        isBalanceHidden = current.isBalanceHidden,
+                        isBalanceHidden = resolvedHidden,
                         showNetWorthBreakdown = generalConfig.showNetWorthBreakdown,
                         isLoading = false,
                         error = null
@@ -329,7 +342,23 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun toggleBalanceVisibility() {
-        _uiState.update { it.copy(isBalanceHidden = !it.isBalanceHidden) }
+        val nextHidden = !_uiState.value.isBalanceHidden
+        pendingHideBalance = nextHidden
+        _uiState.update { it.copy(isBalanceHidden = nextHidden) }
+        viewModelScope.launch {
+            balanceVisibilityMutex.withLock {
+                try {
+                    generalPreferencesRepository.setHideBalance(nextHidden)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (pendingHideBalance == nextHidden) {
+                        pendingHideBalance = null
+                    }
+                    SafeLog.w("DashboardViewModel", "Failed to persist balance visibility", e)
+                }
+            }
+        }
     }
 
     fun setHomeBudgetsSelection(selection: String) {

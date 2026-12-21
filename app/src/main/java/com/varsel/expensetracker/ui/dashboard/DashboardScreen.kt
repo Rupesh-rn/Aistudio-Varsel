@@ -128,7 +128,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp + floatingNavPadding)
             ) {
                 if (uiState.error != null) {

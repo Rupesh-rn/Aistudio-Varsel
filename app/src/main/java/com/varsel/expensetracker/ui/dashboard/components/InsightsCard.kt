@@ -86,7 +86,7 @@ fun InsightsCard(
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(
                                     if (isSelected) MaterialTheme.colorScheme.primary
-                                    else (if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1))
+                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                                 )
                         )
                     }
@@ -137,8 +137,8 @@ private fun ActionableInsightTile(
         }
         InsightType.NEUTRAL -> {
             val primary = MaterialTheme.colorScheme.primary
-            val bg = if (isDark) Color(0xFF0F172A).copy(alpha = 0.75f) else Color(0xFFF8FAFC)
-            val border = if (isDark) Color(0xFF334155).copy(alpha = 0.60f) else Color(0xFFE2E8F0)
+            val bg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+            val border = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
             Quad(primary, bg, border, "Overview")
         }
     }
@@ -146,12 +146,12 @@ private fun ActionableInsightTile(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onActionClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (isDark) 0.dp else 1.5.dp
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier

@@ -52,8 +52,8 @@ fun DashboardRecurringWidget(
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.isDark
-    val cardBg = if (isDark) Color(0xFF0F172A).copy(alpha = 0.65f) else Color(0xFFFFFFFF)
-    val cardBorder = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
+    val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+    val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
 
     val activeItems = recurringItems.filter { it.isActive }.sortedBy { it.nextOccurrenceTimestamp }
     val displayItems = activeItems.take(3)
@@ -68,7 +68,7 @@ fun DashboardRecurringWidget(
             .clickable(onClick = onNavigateToRecurring),
         color = cardBg,
         shape = RoundedCornerShape(20.dp),
-        shadowElevation = if (isDark) 0.dp else 2.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, cardBorder)
     ) {
         Column(
@@ -225,9 +225,11 @@ fun DashboardRecurringWidget(
                                 val amountPrefix = if (isIncome) "+" else if (item.isVariableAmount) "~" else ""
                                 Text(
                                     text = "$amountPrefix${CurrencyFormatter.formatWhole(item.amount)}",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFeatureSettings = "tnum"
+                                    ),
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isIncome) Color(0xFF4CAF50) else MaterialTheme.colorScheme.onSurface
+                                    color = if (isIncome) (if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)) else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -36,25 +37,45 @@ fun AppShell(
     onDestinationSelected: (AppDestination) -> Unit,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    if (showBottomBar && isFloatingNavBar) {
-        val navBarBottomInset = WindowInsets.navigationBars
-            .asPaddingValues()
-            .calculateBottomPadding()
-        val floatingPillClearance = navBarBottomInset + (if (showNavLabels) 88.dp else 72.dp)
+    val useFloatingOverlay = showBottomBar && isFloatingNavBar
+    val navBarBottomInset = WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    val floatingPillClearance = if (useFloatingOverlay) {
+        navBarBottomInset + (if (showNavLabels) 88.dp else 72.dp)
+    } else {
+        0.dp
+    }
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Apply only top + horizontal insets to the screen container so bottom content
-            // scrolls seamlessly edge-to-edge behind the floating navigation pill.
-            Scaffold(
-                contentWindowInsets = WindowInsets.safeDrawing.only(
+    // Keep one stable Box -> Scaffold -> content slot so navigating to sub-screens or
+    // loading floatingNavBar from DataStore never tears down the NavGraph / ViewModel state.
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            contentWindowInsets = if (useFloatingOverlay) {
+                WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 )
-            ) { padding ->
-                CompositionLocalProvider(LocalFloatingNavPadding provides floatingPillClearance) {
-                    content(padding)
+            } else {
+                ScaffoldDefaults.contentWindowInsets
+            },
+            bottomBar = {
+                if (showBottomBar && !isFloatingNavBar) {
+                    BottomNavigationBar(
+                        currentDestination = currentDestination,
+                        destinations = destinations,
+                        showLabels = showNavLabels,
+                        isFloating = false,
+                        onDestinationSelected = onDestinationSelected
+                    )
                 }
             }
+        ) { padding ->
+            CompositionLocalProvider(LocalFloatingNavPadding provides floatingPillClearance) {
+                content(padding)
+            }
+        }
 
+        if (useFloatingOverlay) {
             BottomNavigationBar(
                 currentDestination = currentDestination,
                 destinations = destinations,
@@ -66,24 +87,6 @@ fun AppShell(
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(bottom = 12.dp, start = 20.dp, end = 20.dp)
             )
-        }
-    } else {
-        Scaffold(
-            bottomBar = {
-                if (showBottomBar) {
-                    BottomNavigationBar(
-                        currentDestination = currentDestination,
-                        destinations = destinations,
-                        showLabels = showNavLabels,
-                        isFloating = false,
-                        onDestinationSelected = onDestinationSelected
-                    )
-                }
-            }
-        ) { padding ->
-            CompositionLocalProvider(LocalFloatingNavPadding provides 0.dp) {
-                content(padding)
-            }
         }
     }
 }
