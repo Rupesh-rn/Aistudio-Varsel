@@ -352,12 +352,68 @@ class AppDatabaseMigrationTest {
             assertEquals("Car Loan", loans[0].name)
             assertEquals("FIXED", loans[0].interestType)
             assertEquals("MONTHLY_EMI", loans[0].repaymentType)
+            assertEquals(null, loans[0].matchKeywords)
+            assertEquals(true, loans[0].autoLinkEnabled)
 
             val groups = migratedDb.transactionLinkGroupDao().getAllGroupsList()
             assertEquals(1, groups.size)
             assertEquals("Goa Trip", groups[0].groupName)
             assertEquals(false, groups[0].isManuallySettled)
             assertEquals(null, groups[0].expectedReimbursement)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrate from v21 to v22 adds matchKeywords and defaults autoLinkEnabled to true`() = runBlocking {
+        val dbName = "migration_v21_to_v22.db"
+        val schemaRelative = "schemas/com.varsel.expensetracker.data.local.AppDatabase/21.json"
+        val schemaFile = listOf(
+            File(schemaRelative),
+            File("app/$schemaRelative")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Expected exported Room schema file at $schemaRelative", schemaFile)
+
+        val root = JSONObject(schemaFile!!.readText())
+        val entities = root.getJSONObject("database").getJSONArray("entities")
+
+        createVersionedDatabase(dbName, startVersion = 21) { db ->
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val tableName = entity.getString("tableName")
+                val createSql = entity.getString("createSql").replace("${'$'}{TABLE_NAME}", tableName)
+                db.execSQL(createSql)
+                val indices = entity.optJSONArray("indices")
+                if (indices != null) {
+                    for (j in 0 until indices.length()) {
+                        val indexSql = indices.getJSONObject(j).getString("createSql")
+                            .replace("${'$'}{TABLE_NAME}", tableName)
+                        db.execSQL(indexSql)
+                    }
+                }
+            }
+            db.execSQL(
+                """
+                INSERT INTO loan_accounts (id, name, loanType, principal, annualInterestRate, emiAmount, totalTenureMonths, startDateTimestamp, status, interestType, repaymentType, createdAt)
+                VALUES (11, 'Home Loan HDFC', 'HOME_LOAN', 3200000.0, 8.65, 29500.0, 240, 1700000000000, 'ACTIVE', 'FLOATING', 'MONTHLY_EMI', 1700000000000)
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val loans = migratedDb.loanAccountDao().getAllLoanAccountsList()
+            assertEquals(1, loans.size)
+            assertEquals(11L, loans[0].id)
+            assertEquals("Home Loan HDFC", loans[0].name)
+            assertEquals("FLOATING", loans[0].interestType)
+            assertEquals(null, loans[0].matchKeywords)
+            assertEquals(true, loans[0].autoLinkEnabled)
         } finally {
             migratedDb.close()
         }

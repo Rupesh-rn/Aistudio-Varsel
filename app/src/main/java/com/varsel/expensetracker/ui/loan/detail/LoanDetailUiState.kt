@@ -1,5 +1,7 @@
 package com.varsel.expensetracker.ui.loan.detail
 
+import com.varsel.expensetracker.domain.engine.LoanCandidateTransaction
+import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.model.loan.AmortizationScheduleItem
 import com.varsel.expensetracker.domain.model.loan.LoanPayment
 import com.varsel.expensetracker.domain.model.loan.LoanSummary
@@ -10,6 +12,9 @@ data class LoanDetailUiState(
     val payments: List<LoanPayment> = emptyList(),
     val amortizationSchedule: List<AmortizationScheduleItem> = emptyList(),
     val simulationResult: PrepaymentSimulationResult? = null,
+    val candidateTransactions: List<LoanCandidateTransaction> = emptyList(),
+    val linkedTransactionsById: Map<Long, Transaction> = emptyMap(),
+    val statusMessage: String? = null,
     val selectedTab: LoanDetailTab = LoanDetailTab.OVERVIEW,
     val isLoading: Boolean = true
 )

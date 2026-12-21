@@ -243,18 +243,27 @@ Row(
 
             }
 
-            if (summary.recurringMatchedCount > 0) {
+            if (summary.recurringMatchedCount > 0 || summary.loanMatchedCount > 0) {
                 Spacer(Modifier.height(12.dp))
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    StatisticCard(
-                        title = "Recurring Matched",
-                        value = "${summary.recurringMatchedCount} detected",
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (summary.recurringMatchedCount > 0) {
+                        StatisticCard(
+                            title = "Recurring Matched",
+                            value = "${summary.recurringMatchedCount} detected",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (summary.loanMatchedCount > 0) {
+                        StatisticCard(
+                            title = "Loan EMIs Matched",
+                            value = "${summary.loanMatchedCount} detected",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 

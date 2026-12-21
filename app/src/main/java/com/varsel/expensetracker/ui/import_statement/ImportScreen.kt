@@ -281,6 +281,7 @@ fun ImportScreen(
                 is ImportUiState.Saved -> {
                     SavedSuccessContent(
                         count = state.count,
+                        loanLinkedCount = state.loanLinkedCount,
                         onDone = {
                             showTransactionReview = false
                             viewModel.resetState()
@@ -521,6 +522,7 @@ private fun LoadingImportContent() {
 @Composable
 private fun SavedSuccessContent(
     count: Int,
+    loanLinkedCount: Int = 0,
     onDone: () -> Unit,
     onImportAnother: () -> Unit
 ) {
@@ -571,7 +573,12 @@ private fun SavedSuccessContent(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Successfully parsed and saved $count transaction${if (count == 1) "" else "s"} into your ledger with category mappings and duplicate checks.",
+                    text = buildString {
+                        append("Successfully parsed and saved $count transaction${if (count == 1) "" else "s"} into your ledger with category mappings and duplicate checks.")
+                        if (loanLinkedCount > 0) {
+                            append("\n$loanLinkedCount loan EMI payment${if (loanLinkedCount == 1) "" else "s"} automatically linked.")
+                        }
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center

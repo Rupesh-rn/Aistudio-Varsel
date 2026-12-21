@@ -11,9 +11,17 @@ interface TransactionRepository {
         transactions: List<Transaction>
     )
 
+    suspend fun insertTransactionsReturningIds(
+        transactions: List<Transaction>
+    ): List<Long>
+
     suspend fun insertTransaction(
         transaction: Transaction
     )
+
+    suspend fun insertTransactionReturningId(
+        transaction: Transaction
+    ): Long
 
     suspend fun updateTransaction(
         transaction: Transaction
