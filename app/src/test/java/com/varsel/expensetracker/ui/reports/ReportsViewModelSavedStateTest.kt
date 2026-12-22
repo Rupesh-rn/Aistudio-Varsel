@@ -22,7 +22,9 @@ class ReportsViewModelSavedStateTest {
     private class FakeTransactionRepository : TransactionRepository {
         override fun getAllTransactions(): Flow<List<Transaction>> = flowOf(emptyList())
         override suspend fun insertTransactions(transactions: List<Transaction>) {}
+        override suspend fun insertTransactionsReturningIds(transactions: List<Transaction>): List<Long> = transactions.map { 0L }
         override suspend fun insertTransaction(transaction: Transaction) {}
+        override suspend fun insertTransactionReturningId(transaction: Transaction): Long = 0L
         override suspend fun updateTransaction(transaction: Transaction) {}
         override suspend fun deleteTransaction(transaction: Transaction) {}
         override suspend fun getTransactionById(id: Long): Transaction? = null

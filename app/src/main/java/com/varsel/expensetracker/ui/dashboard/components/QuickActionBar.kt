@@ -15,12 +15,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.varsel.expensetracker.ui.theme.isDark
 
 @Composable
 fun QuickActionBar(
@@ -34,96 +34,120 @@ fun QuickActionBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        FintechDockButton(
-            modifier = Modifier.weight(1f),
+        // Primary focal action pill: Import
+        Surface(
+            modifier = Modifier
+                .weight(1.35f)
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .clickable(onClick = onImportClick)
+                .testTag("quick_action_import"),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.primary
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FileUpload,
+                    contentDescription = "Import",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Import",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp
+                    ),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Secondary calm circular actions
+        SecondaryDockAction(
+            modifier = Modifier.weight(0.85f),
             icon = Icons.Outlined.Add,
             label = "Add Entry",
+            testTag = "quick_action_add_entry",
             onClick = onAddTransactionClick
         )
 
-        FintechDockButton(
-            modifier = Modifier.weight(1f),
+        SecondaryDockAction(
+            modifier = Modifier.weight(0.85f),
             icon = Icons.Outlined.SwapHoriz,
             label = "Transfer",
+            testTag = "quick_action_transfer",
             onClick = onTransferClick
         )
 
-        FintechDockButton(
-            modifier = Modifier.weight(1f),
-            icon = Icons.Outlined.FileUpload,
-            label = "Import",
-            onClick = onImportClick
-        )
-
-        FintechDockButton(
-            modifier = Modifier.weight(1f),
+        SecondaryDockAction(
+            modifier = Modifier.weight(0.85f),
             icon = Icons.Outlined.BarChart,
             label = "Reports",
+            testTag = "quick_action_reports",
             onClick = onAnalyticsClick
         )
     }
 }
 
 @Composable
-private fun FintechDockButton(
+private fun SecondaryDockAction(
     modifier: Modifier = Modifier,
     icon: ImageVector,
     label: String,
+    testTag: String,
     onClick: () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.isDark
-
-    val containerColor = if (isDark) Color(0xFF0F172A).copy(alpha = 0.65f) else Color(0xFFFFFFFF)
-    val borderColor = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
-    val iconTint = MaterialTheme.colorScheme.primary
-    val labelColor = MaterialTheme.colorScheme.onSurface
-
-    Surface(
+    Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
-        shadowElevation = if (isDark) 0.dp else 1.5.dp
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(iconTint.copy(alpha = if (isDark) 0.14f else 0.09f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = labelColor,
-                maxLines = 1
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp)
             )
         }
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
+
 

@@ -352,6 +352,8 @@ class AppDatabaseMigrationTest {
             assertEquals("Car Loan", loans[0].name)
             assertEquals("FIXED", loans[0].interestType)
             assertEquals("MONTHLY_EMI", loans[0].repaymentType)
+            assertEquals(null, loans[0].matchKeywords)
+            assertEquals(true, loans[0].autoLinkEnabled)
 
             val groups = migratedDb.transactionLinkGroupDao().getAllGroupsList()
             assertEquals(1, groups.size)
@@ -360,6 +362,110 @@ class AppDatabaseMigrationTest {
             assertEquals(null, groups[0].expectedReimbursement)
         } finally {
             migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrate from v21 to v22 adds matchKeywords and defaults autoLinkEnabled to true`() = runBlocking {
+        val dbName = "migration_v21_to_v22.db"
+        val schemaRelative = "schemas/com.varsel.expensetracker.data.local.AppDatabase/21.json"
+        val schemaFile = listOf(
+            File(schemaRelative),
+            File("app/$schemaRelative")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Expected exported Room schema file at $schemaRelative", schemaFile)
+
+        val root = JSONObject(schemaFile!!.readText())
+        val entities = root.getJSONObject("database").getJSONArray("entities")
+
+        createVersionedDatabase(dbName, startVersion = 21) { db ->
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val tableName = entity.getString("tableName")
+                val createSql = entity.getString("createSql").replace("${'$'}{TABLE_NAME}", tableName)
+                db.execSQL(createSql)
+                val indices = entity.optJSONArray("indices")
+                if (indices != null) {
+                    for (j in 0 until indices.length()) {
+                        val indexSql = indices.getJSONObject(j).getString("createSql")
+                            .replace("${'$'}{TABLE_NAME}", tableName)
+                        db.execSQL(indexSql)
+                    }
+                }
+            }
+            db.execSQL(
+                """
+                INSERT INTO loan_accounts (id, name, loanType, principal, annualInterestRate, emiAmount, totalTenureMonths, startDateTimestamp, status, interestType, repaymentType, createdAt)
+                VALUES (11, 'Home Loan HDFC', 'HOME_LOAN', 3200000.0, 8.65, 29500.0, 240, 1700000000000, 'ACTIVE', 'FLOATING', 'MONTHLY_EMI', 1700000000000)
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val loans = migratedDb.loanAccountDao().getAllLoanAccountsList()
+            assertEquals(1, loans.size)
+            assertEquals(11L, loans[0].id)
+            assertEquals("Home Loan HDFC", loans[0].name)
+            assertEquals("FLOATING", loans[0].interestType)
+            assertEquals(null, loans[0].matchKeywords)
+            assertEquals(true, loans[0].autoLinkEnabled)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `opening higher version database without destructive downgrade throws and preserves rows`() {
+        val dbName = "downgrade_protection_test.db"
+        val futureVersion = AppDatabase.DATABASE_VERSION + 1
+
+        createVersionedDatabase(dbName, startVersion = futureVersion) { db ->
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS user_sentinel (
+                    id INTEGER PRIMARY KEY NOT NULL,
+                    note TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("INSERT INTO user_sentinel (id, note) VALUES (1, 'must_not_be_erased')")
+        }
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        var threwDowngradeError = false
+        try {
+            db.openHelper.writableDatabase
+        } catch (e: IllegalStateException) {
+            threwDowngradeError = true
+        } finally {
+            db.close()
+        }
+
+        assertTrue("Expected IllegalStateException on database downgrade instead of silent wipe", threwDowngradeError)
+
+        // Verify raw SQLite file still retains original rows untouched
+        val verifyConfig = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(futureVersion) {
+                override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+
+        FrameworkSQLiteOpenHelperFactory().create(verifyConfig).use { helper ->
+            helper.readableDatabase.query("SELECT note FROM user_sentinel WHERE id = 1").use { cursor ->
+                assertTrue("Expected existing row to remain preserved after blocked downgrade", cursor.moveToFirst())
+                assertEquals("must_not_be_erased", cursor.getString(0))
+            }
         }
     }
 }

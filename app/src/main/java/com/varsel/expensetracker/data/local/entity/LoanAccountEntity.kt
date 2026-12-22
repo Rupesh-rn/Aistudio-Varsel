@@ -24,5 +24,7 @@ data class LoanAccountEntity(
     val repaymentType: String = "MONTHLY_EMI",
     val benchmarkRate: Double? = null,
     val spreadRate: Double? = null,
+    val matchKeywords: String? = null,
+    val autoLinkEnabled: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )

@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.varsel.expensetracker.domain.engine.LoanMatchConfidence
 import com.varsel.expensetracker.domain.model.TransactionType
 import com.varsel.expensetracker.ui.design.AppColors
 import com.varsel.expensetracker.ui.import_statement.SelectableTransaction
@@ -193,6 +196,72 @@ fun TransactionReviewRow(
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            val loanMatch = selectable.matchedLoan
+            if (!selectable.isDuplicate && loanMatch != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                val isHigh = loanMatch.confidence == LoanMatchConfidence.HIGH
+                val labelText = when {
+                    selectable.linkLoanMatch && isHigh -> "Auto-link EMI: ${loanMatch.loan.name}"
+                    selectable.linkLoanMatch -> "Will link EMI: ${loanMatch.loan.name}"
+                    else -> "Possible EMI: ${loanMatch.loan.name}"
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (selectable.linkLoanMatch) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        } else {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+                        },
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccountBalance,
+                                contentDescription = null,
+                                modifier = Modifier.size(11.dp),
+                                tint = if (selectable.linkLoanMatch) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = labelText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = if (selectable.linkLoanMatch) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                },
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    FilterChip(
+                        selected = selectable.linkLoanMatch,
+                        onClick = { selectable.linkLoanMatch = !selectable.linkLoanMatch },
+                        label = {
+                            Text(
+                                text = if (selectable.linkLoanMatch) "Linked" else "Link",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        modifier = Modifier.testTag("toggle_loan_link_${transaction.dateTimestamp}_${transaction.amount}")
                     )
                 }
             }

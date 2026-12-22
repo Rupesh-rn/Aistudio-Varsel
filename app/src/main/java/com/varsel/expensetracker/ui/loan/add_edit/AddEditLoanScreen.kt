@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -529,6 +530,62 @@ fun AddEditLoanScreen(
                 minLines = 2,
                 maxLines = 4
             )
+
+            // Auto-Link Settings
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto-Link Statement EMIs",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Automatically link matching debits when importing monthly statements.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = uiState.autoLinkEnabled,
+                            onCheckedChange = { viewModel.onAutoLinkEnabledChange(it) },
+                            modifier = Modifier.testTag("loan_auto_link_switch")
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = uiState.matchKeywords,
+                        onValueChange = { viewModel.onMatchKeywordsChange(it) },
+                        label = { Text("Match Keywords (comma-separated)") },
+                        placeholder = { Text("e.g. HDFC, HOMELOAN, NACH") },
+                        supportingText = {
+                            Text("Auto-learned from the first transaction you link. Edit anytime to refine matching.")
+                        },
+                        enabled = uiState.autoLinkEnabled,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("loan_match_keywords_input")
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 

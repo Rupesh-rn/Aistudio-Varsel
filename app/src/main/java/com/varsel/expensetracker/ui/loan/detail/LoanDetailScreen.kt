@@ -17,9 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.model.loan.AmortizationScheduleItem
 import com.varsel.expensetracker.domain.model.loan.InterestRateType
 import com.varsel.expensetracker.domain.model.loan.LoanPayment
@@ -28,6 +31,7 @@ import com.varsel.expensetracker.domain.model.loan.LoanRepaymentType
 import com.varsel.expensetracker.domain.model.loan.LoanStatus
 import com.varsel.expensetracker.domain.model.loan.LoanSummary
 import com.varsel.expensetracker.domain.model.loan.LoanType
+import com.varsel.expensetracker.ui.loan.components.LinkTransactionSheet
 import com.varsel.expensetracker.ui.loan.components.PrepaymentCalculatorView
 import com.varsel.expensetracker.ui.loan.components.RecordPaymentDialog
 import com.varsel.expensetracker.ui.loan.components.UpdateFloatingRateDialog
@@ -47,6 +51,10 @@ fun LoanDetailScreen(
     var showRecordPaymentDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showFloatingRateDialog by remember { mutableStateOf(false) }
+    var linkingPayment by remember { mutableStateOf<LoanPayment?>(null) }
+    var unlinkingPayment by remember { mutableStateOf<LoanPayment?>(null) }
+    val linkSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val currencyFormatter = remember {
         NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
@@ -57,6 +65,14 @@ fun LoanDetailScreen(
 
     LaunchedEffect(loanId) {
         viewModel.setLoanId(loanId)
+    }
+
+    LaunchedEffect(uiState.statusMessage) {
+        val message = uiState.statusMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearStatusMessage()
+        }
     }
 
     val loanSummary = uiState.loanSummary
@@ -88,6 +104,7 @@ fun LoanDetailScreen(
     if (showRecordPaymentDialog && loanSummary != null) {
         RecordPaymentDialog(
             loanSummary = loanSummary,
+            candidateTransactions = uiState.candidateTransactions,
             onDismiss = { showRecordPaymentDialog = false },
             onConfirm = { payment, createBankTx, accountId, accountLast4 ->
                 viewModel.recordPayment(
@@ -97,6 +114,58 @@ fun LoanDetailScreen(
                     bankAccountLast4 = accountLast4,
                     onSuccess = { showRecordPaymentDialog = false }
                 )
+            }
+        )
+    }
+
+    val currentLinkingPayment = linkingPayment
+    if (currentLinkingPayment != null && loanSummary != null) {
+        val paymentCandidates = remember(currentLinkingPayment, uiState.candidateTransactions, uiState.linkedTransactionsById) {
+            viewModel.getCandidatesForPayment(currentLinkingPayment)
+        }
+        LinkTransactionSheet(
+            title = "Link Bank Transaction",
+            subtitle = "${currentLinkingPayment.paymentType.displayName} • ${currencyFormatter.format(currentLinkingPayment.amount)} • ${dateFormat.format(Date(currentLinkingPayment.paymentDateTimestamp))}",
+            candidates = paymentCandidates,
+            sheetState = linkSheetState,
+            onDismiss = { linkingPayment = null },
+            onSelectTransaction = { txId ->
+                viewModel.linkPaymentToTransaction(currentLinkingPayment.id, txId)
+                linkingPayment = null
+            }
+        )
+    }
+
+    val currentUnlinkingPayment = unlinkingPayment
+    if (currentUnlinkingPayment != null) {
+        val linkedTx = currentUnlinkingPayment.linkedTransactionId?.let { uiState.linkedTransactionsById[it] }
+        AlertDialog(
+            onDismissRequest = { unlinkingPayment = null },
+            title = { Text("Unlink Transaction?") },
+            text = {
+                Text(
+                    text = if (linkedTx != null) {
+                        "Remove the link between this loan payment and '${linkedTx.description}' (${currencyFormatter.format(linkedTx.amount)})? Neither record will be deleted."
+                    } else {
+                        "Remove the link to the associated bank transaction? Neither record will be deleted."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.unlinkPaymentTransaction(currentUnlinkingPayment.id)
+                        unlinkingPayment = null
+                    },
+                    modifier = Modifier.testTag("confirm_unlink_payment_button")
+                ) {
+                    Text("Unlink")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { unlinkingPayment = null }) {
+                    Text("Cancel")
+                }
             }
         )
     }
@@ -122,6 +191,7 @@ fun LoanDetailScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -214,8 +284,11 @@ fun LoanDetailScreen(
                     LoanDetailTab.PAYMENTS -> {
                         LoanPaymentsTab(
                             payments = uiState.payments,
+                            linkedTransactionsById = uiState.linkedTransactionsById,
                             currencyFormatter = currencyFormatter,
                             dateFormat = dateFormat,
+                            onLinkClick = { linkingPayment = it },
+                            onUnlinkClick = { unlinkingPayment = it },
                             onDeletePayment = { viewModel.deletePayment(it) }
                         )
                     }
@@ -738,8 +811,11 @@ private fun ScheduleRowItem(
 @Composable
 private fun LoanPaymentsTab(
     payments: List<LoanPayment>,
+    linkedTransactionsById: Map<Long, Transaction>,
     currencyFormatter: NumberFormat,
     dateFormat: SimpleDateFormat,
+    onLinkClick: (LoanPayment) -> Unit,
+    onUnlinkClick: (LoanPayment) -> Unit,
     onDeletePayment: (Long) -> Unit
 ) {
     if (payments.isEmpty()) {
@@ -763,7 +839,7 @@ private fun LoanPaymentsTab(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Tap 'Record Payment' below to log an EMI or lump-sum payment.",
+                    text = "Tap 'Record Payment' below to log an EMI or link a bank debit.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -775,70 +851,158 @@ private fun LoanPaymentsTab(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(payments) { payment ->
+            items(payments, key = { it.id }) { payment ->
+                val linkedTx = payment.linkedTransactionId?.let { linkedTransactionsById[it] }
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (payment.paymentType == LoanPaymentType.PRE_PAYMENT) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
-                                ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (payment.paymentType == LoanPaymentType.PRE_PAYMENT) {
+                                            MaterialTheme.colorScheme.tertiaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        }
+                                    ) {
+                                        Text(
+                                            text = payment.paymentType.displayName,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = payment.paymentType.displayName,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        text = dateFormat.format(Date(payment.paymentDateTimestamp)),
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = dateFormat.format(Date(payment.paymentDateTimestamp)),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "Principal: ${currencyFormatter.format(payment.principalComponent)} • Interest: ${currencyFormatter.format(payment.interestComponent)}",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (!payment.notes.isNullOrBlank()) {
+                                    Text(
+                                        text = payment.notes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Principal: ${currencyFormatter.format(payment.principalComponent)} • Interest: ${currencyFormatter.format(payment.interestComponent)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (!payment.notes.isNullOrBlank()) {
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = payment.notes,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium
+                                    text = currencyFormatter.format(payment.amount),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
+                                IconButton(
+                                    onClick = { onDeletePayment(payment.id) },
+                                    modifier = Modifier.testTag("delete_payment_${payment.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = "Delete payment",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
 
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = currencyFormatter.format(payment.amount),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            IconButton(
-                                onClick = { onDeletePayment(payment.id) },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Delete,
-                                    contentDescription = "Delete payment",
-                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp)
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            if (payment.linkedTransactionId != null) {
+                                val chipLabel = when {
+                                    linkedTx != null && !linkedTx.accountLast4.isNullOrBlank() ->
+                                        "Linked •••• ${linkedTx.accountLast4}"
+                                    linkedTx != null -> "Linked • ${linkedTx.description}"
+                                    else -> "Linked to bank debit"
+                                }
+                                AssistChip(
+                                    onClick = { onUnlinkClick(payment) },
+                                    label = {
+                                        Text(
+                                            text = chipLabel,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Link,
+                                            contentDescription = "Linked transaction",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                        labelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("linked_chip_payment_${payment.id}")
                                 )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.LinkOff,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Unlinked",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                TextButton(
+                                    onClick = { onLinkClick(payment) },
+                                    modifier = Modifier.testTag("link_payment_button_${payment.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Link,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Link", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }

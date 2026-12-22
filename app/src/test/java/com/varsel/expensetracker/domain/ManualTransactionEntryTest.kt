@@ -29,15 +29,21 @@ class ManualTransactionEntryTest {
             transactions.firstOrNull { it.id == id }
 
         override suspend fun insertTransactions(newTransactions: List<Transaction>) {
-            for (t in newTransactions) {
-                val assignedId = if (t.id == 0L) nextId++ else t.id
-                transactions.add(t.copy(id = assignedId))
-            }
+            insertTransactionsReturningIds(newTransactions)
+        }
+
+        override suspend fun insertTransactionsReturningIds(newTransactions: List<Transaction>): List<Long> {
+            return newTransactions.map { insertTransactionReturningId(it) }
         }
 
         override suspend fun insertTransaction(transaction: Transaction) {
+            insertTransactionReturningId(transaction)
+        }
+
+        override suspend fun insertTransactionReturningId(transaction: Transaction): Long {
             val assignedId = if (transaction.id == 0L) nextId++ else transaction.id
             transactions.add(transaction.copy(id = assignedId))
+            return assignedId
         }
 
         override suspend fun updateTransaction(transaction: Transaction) {

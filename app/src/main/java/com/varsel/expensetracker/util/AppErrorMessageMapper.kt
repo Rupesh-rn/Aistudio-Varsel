@@ -97,7 +97,8 @@ object AppErrorMessageMapper {
                 "Device storage is full. Please free up some space and try again."
             }
             is AppError.KeyStoreError -> {
-                "Security hardware error. Please try restarting the application."
+                error.reason?.takeIf { it.isNotBlank() }
+                    ?: "Security hardware error. Please try restarting the application."
             }
             is AppError.Network -> {
                 "Network connection issue. Please check your internet connection."

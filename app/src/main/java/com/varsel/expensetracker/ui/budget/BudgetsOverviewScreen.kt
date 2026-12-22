@@ -71,7 +71,10 @@ fun BudgetsOverviewScreen(
         label = "budget_header_scroll_fraction"
     )
 
+    val floatingNavPadding = com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding.current
+
     Scaffold(
+        contentWindowInsets = if (floatingNavPadding > 0.dp) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -148,7 +151,9 @@ fun BudgetsOverviewScreen(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = CircleShape,
-                modifier = Modifier.testTag("add_budget_fab")
+                modifier = Modifier
+                    .padding(bottom = floatingNavPadding)
+                    .testTag("add_budget_fab")
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
@@ -161,9 +166,11 @@ fun BudgetsOverviewScreen(
             state = listState,
             modifier = modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                bottom = (if (floatingNavPadding > 0.dp) floatingNavPadding else innerPadding.calculateBottomPadding()) + 96.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Budget Cards list

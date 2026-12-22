@@ -1,5 +1,10 @@
 package com.varsel.expensetracker.ui.settings.general
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -117,7 +122,8 @@ fun EditNavigationTabsSheet(
                             Column(
                                 modifier = Modifier
                                     .padding(vertical = 12.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 Icon(
                                     imageVector = shortcut.icon,
@@ -125,15 +131,24 @@ fun EditNavigationTabsSheet(
                                     tint = if (isEditing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(24.dp)
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = shortcut.title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isEditing) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isEditing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    textAlign = TextAlign.Center
-                                )
+                                AnimatedVisibility(
+                                    visible = showNavLabels,
+                                    enter = fadeIn() + expandVertically(),
+                                    exit = fadeOut() + shrinkVertically()
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = shortcut.title,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isEditing) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isEditing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.testTag("nav_slot_label_$index")
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

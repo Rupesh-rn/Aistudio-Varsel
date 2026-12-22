@@ -7,6 +7,7 @@ import com.varsel.expensetracker.data.local.entity.LoanAccountEntity
 import com.varsel.expensetracker.data.local.entity.LoanPaymentEntity
 import com.varsel.expensetracker.data.local.entity.TransactionEntity
 import com.varsel.expensetracker.domain.engine.LoanAmortizationEngine
+import com.varsel.expensetracker.domain.engine.LoanPaymentMatcherEngine
 import com.varsel.expensetracker.domain.model.TransactionRole
 import com.varsel.expensetracker.domain.model.TransactionType
 import com.varsel.expensetracker.domain.model.loan.*
@@ -23,7 +24,8 @@ class LoanRepositoryImpl @Inject constructor(
     private val loanAccountDao: LoanAccountDao,
     private val loanPaymentDao: LoanPaymentDao,
     private val transactionDao: TransactionDao,
-    private val amortizationEngine: LoanAmortizationEngine
+    private val amortizationEngine: LoanAmortizationEngine,
+    private val loanPaymentMatcherEngine: LoanPaymentMatcherEngine
 ) : LoanRepository {
 
     override fun getAllLoans(): Flow<List<LoanAccount>> {
@@ -69,6 +71,10 @@ class LoanRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getAllPaymentsSync(): List<LoanPayment> {
+        return loanPaymentDao.getAllPaymentsList().map { it.toDomain() }
+    }
+
     override suspend fun insertPayment(
         payment: LoanPayment,
         createBankTransaction: Boolean,
@@ -96,11 +102,18 @@ class LoanRepositoryImpl @Inject constructor(
                 accountLast4 = bankAccountLast4 ?: loanEntity?.bankAccountLast4,
                 role = TransactionRole.NORMAL.name
             )
-            transactionDao.insertTransaction(newTx)
+            linkedTxId = transactionDao.insertTransactionReturningId(newTx)
+        } else if (linkedTxId != null) {
+            // Ensure a transaction is linked to at most one loan payment
+            loanPaymentDao.clearLinksForTransactionId(linkedTxId)
         }
 
         val entity = payment.copy(linkedTransactionId = linkedTxId).toEntity()
         val paymentId = loanPaymentDao.insertPayment(entity)
+
+        if (!createBankTransaction && linkedTxId != null) {
+            learnKeywordsFromTransaction(payment.loanId, linkedTxId)
+        }
 
         // Auto-check if loan should be marked CLOSED if balance <= 0
         checkAndAutoUpdateLoanStatus(payment.loanId)
@@ -115,6 +128,46 @@ class LoanRepositoryImpl @Inject constructor(
 
     override suspend fun deletePayment(paymentId: Long) {
         loanPaymentDao.deletePaymentById(paymentId)
+    }
+
+    override suspend fun linkTransactionToPayment(
+        paymentId: Long,
+        transactionId: Long,
+        learnKeywords: Boolean
+    ): List<String> {
+        val paymentEntity = loanPaymentDao.getPaymentByIdSync(paymentId) ?: return emptyList()
+        // Keep 1:1 link between a bank transaction and a loan payment
+        loanPaymentDao.clearLinksForTransactionId(transactionId)
+        loanPaymentDao.updateLinkedTransaction(paymentId, transactionId)
+        return if (learnKeywords) {
+            learnKeywordsFromTransaction(paymentEntity.loanId, transactionId)
+        } else {
+            emptyList()
+        }
+    }
+
+    override suspend fun unlinkTransactionFromPayment(paymentId: Long) {
+        loanPaymentDao.updateLinkedTransaction(paymentId, null)
+    }
+
+    override suspend fun learnKeywordsFromTransaction(
+        loanId: Long,
+        transactionId: Long
+    ): List<String> {
+        val loanEntity = loanAccountDao.getLoanAccountByIdSync(loanId) ?: return emptyList()
+        if (!loanEntity.autoLinkEnabled) return emptyList()
+        val txEntity = transactionDao.getTransactionById(transactionId) ?: return emptyList()
+
+        val (mergedCsv, newlyAdded) = loanPaymentMatcherEngine.mergeLearnedKeywords(
+            existingCsv = loanEntity.matchKeywords,
+            description = txEntity.description,
+            rawDescription = txEntity.rawDescription
+        )
+
+        if (newlyAdded.isNotEmpty() && mergedCsv != loanEntity.matchKeywords) {
+            loanAccountDao.updateLoanAccount(loanEntity.copy(matchKeywords = mergedCsv))
+        }
+        return newlyAdded
     }
 
     override fun getLoanSummary(loanId: Long): Flow<LoanSummary?> {
@@ -264,6 +317,8 @@ class LoanRepositoryImpl @Inject constructor(
             repaymentType = try { LoanRepaymentType.valueOf(repaymentType) } catch (e: Exception) { LoanRepaymentType.MONTHLY_EMI },
             benchmarkRate = benchmarkRate,
             spreadRate = spreadRate,
+            matchKeywords = matchKeywords,
+            autoLinkEnabled = autoLinkEnabled,
             createdAt = createdAt
         )
     }
@@ -288,6 +343,8 @@ class LoanRepositoryImpl @Inject constructor(
             repaymentType = repaymentType.name,
             benchmarkRate = benchmarkRate,
             spreadRate = spreadRate,
+            matchKeywords = matchKeywords,
+            autoLinkEnabled = autoLinkEnabled,
             createdAt = createdAt
         )
     }

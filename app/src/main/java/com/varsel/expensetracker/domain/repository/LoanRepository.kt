@@ -24,6 +24,8 @@ interface LoanRepository {
 
     fun getPaymentsForLoan(loanId: Long): Flow<List<LoanPayment>>
 
+    suspend fun getAllPaymentsSync(): List<LoanPayment>
+
     suspend fun insertPayment(
         payment: LoanPayment,
         createBankTransaction: Boolean = false,
@@ -34,6 +36,19 @@ interface LoanRepository {
     suspend fun updatePayment(payment: LoanPayment)
 
     suspend fun deletePayment(paymentId: Long)
+
+    suspend fun linkTransactionToPayment(
+        paymentId: Long,
+        transactionId: Long,
+        learnKeywords: Boolean = true
+    ): List<String>
+
+    suspend fun unlinkTransactionFromPayment(paymentId: Long)
+
+    suspend fun learnKeywordsFromTransaction(
+        loanId: Long,
+        transactionId: Long
+    ): List<String>
 
     fun getLoanSummary(loanId: Long): Flow<LoanSummary?>
 

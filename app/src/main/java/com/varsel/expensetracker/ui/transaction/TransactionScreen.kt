@@ -72,6 +72,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import com.varsel.expensetracker.ui.components.AppErrorBanner
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.ScaffoldDefaults
+import com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding
 import com.varsel.expensetracker.util.AppErrorMessageMapper
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -140,7 +143,10 @@ fun TransactionScreen(
         label = "scroll_elevation"
     )
 
+    val floatingNavPadding = LocalFloatingNavPadding.current
+
     Scaffold(
+        contentWindowInsets = if (floatingNavPadding > 0.dp) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Surface(
@@ -305,6 +311,7 @@ fun TransactionScreen(
         },
         floatingActionButton = {
             Column(
+                modifier = Modifier.padding(bottom = floatingNavPadding),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -352,7 +359,7 @@ fun TransactionScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = padding.calculateTopPadding() + 4.dp,
-                bottom = padding.calculateBottomPadding() + 84.dp
+                bottom = (if (floatingNavPadding > 0.dp) floatingNavPadding else padding.calculateBottomPadding()) + 84.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

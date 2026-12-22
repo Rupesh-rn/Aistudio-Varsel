@@ -22,10 +22,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.varsel.expensetracker.domain.model.FinancialEventStatusFilter
+import com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding
 import com.varsel.expensetracker.ui.reports.components.CategoryComparisonView
 import com.varsel.expensetracker.ui.reports.components.CategoryDrillDownBottomSheet
 import com.varsel.expensetracker.ui.reports.components.ExpenseCategoryChart
 import com.varsel.expensetracker.ui.reports.components.ExpenseCategoryList
+import com.varsel.expensetracker.ui.reports.components.ExpenseCategorySelectionSummary
 import com.varsel.expensetracker.ui.reports.components.FinancialEventsCard
 import com.varsel.expensetracker.ui.reports.components.IncomeCategoryChart
 import com.varsel.expensetracker.ui.reports.components.IncomeCategoryList
@@ -95,6 +97,9 @@ fun ReportsScreen(
         onNextMonth =
             viewModel::nextMonth,
 
+        onSelectMonth =
+            viewModel::selectMonth,
+
         onFilterClick = {
             filterSheetVisible = true
         },
@@ -121,6 +126,25 @@ fun ReportsScreen(
             } else {
                 viewModel.selectExpenseCategory(it)
             }
+        },
+
+        onToggleExpenseSelectionMode =
+            viewModel::toggleExpenseSelectionMode,
+
+        onExpenseCategoryLongPress =
+            viewModel::enterExpenseSelectionModeWith,
+
+        onRemoveSelectedExpenseCategory =
+            viewModel::toggleExpenseCategorySelection,
+
+        onSelectAllExpenseCategories =
+            viewModel::selectAllExpenseCategories,
+
+        onClearExpenseCategorySelection =
+            viewModel::clearExpenseCategorySelection,
+
+        onInspectExpenseCategory = { category ->
+            viewModel.openCategoryDrillDown(category, ReportsFlow.EXPENSES)
         },
 
         onIncomeCategorySelected = {
@@ -211,6 +235,7 @@ private fun ReportsScreenContent(
     onExportClick: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onSelectMonth: (java.time.YearMonth) -> Unit,
     onFilterClick: () -> Unit,
     onTabSelected: (ReportsTab) -> Unit,
     onComparisonWindowSelected: (ComparisonWindow) -> Unit,
@@ -218,6 +243,12 @@ private fun ReportsScreenContent(
     onComparisonCategoryClick: (String) -> Unit,
     onFlowSelected: (ReportsFlow) -> Unit,
     onExpenseCategorySelected: (String?) -> Unit,
+    onToggleExpenseSelectionMode: () -> Unit,
+    onExpenseCategoryLongPress: (String) -> Unit,
+    onRemoveSelectedExpenseCategory: (String) -> Unit,
+    onSelectAllExpenseCategories: () -> Unit,
+    onClearExpenseCategorySelection: () -> Unit,
+    onInspectExpenseCategory: (String) -> Unit,
     onIncomeCategorySelected: (String?) -> Unit,
     onFinancialEventClick: (String) -> Unit,
     onEventStatusFilterSelected: (FinancialEventStatusFilter) -> Unit,
@@ -268,6 +299,9 @@ private fun ReportsScreenContent(
                         onComparisonWindowSelected = onComparisonWindowSelected,
                         onPreviousPeriod = onPreviousMonth,
                         onNextPeriod = onNextMonth,
+                        selectedMonth = uiState.selectedMonth,
+                        disableFutureMonths = uiState.periodFilter == PeriodFilter.YEAR_TO_DATE,
+                        onSelectMonth = onSelectMonth,
                         onFilterClick = onFilterClick,
                         onBackClick = onBackClick,
                         onExportClick = onExportClick,
@@ -279,29 +313,43 @@ private fun ReportsScreenContent(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.background,
-                        shadowElevation = if (scrollState.value > 0) 3.dp else 0.dp
+                        shadowElevation = 0.dp
                     ) {
-                        ReportsStickyControls(
-                            selectedTab = uiState.currentTab,
-                            onTabSelected = onTabSelected,
-                            selectedFlow = if (uiState.currentTab == ReportsTab.COMPARE) uiState.comparisonFlow else uiState.selectedFlow,
-                            onFlowSelected = { flow ->
-                                if (uiState.currentTab == ReportsTab.COMPARE) {
-                                    onComparisonFlowSelected(flow)
-                                } else {
-                                    onFlowSelected(flow)
-                                }
-                            },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            ReportsStickyControls(
+                                selectedTab = uiState.currentTab,
+                                onTabSelected = onTabSelected,
+                                selectedFlow = if (uiState.currentTab == ReportsTab.COMPARE) uiState.comparisonFlow else uiState.selectedFlow,
+                                onFlowSelected = { flow ->
+                                    if (uiState.currentTab == ReportsTab.COMPARE) {
+                                        onComparisonFlowSelected(flow)
+                                    } else {
+                                        onFlowSelected(flow)
+                                    }
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                            if (scrollState.value > 0) {
+                                androidx.compose.material3.HorizontalDivider(
+                                    thickness = 0.6.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                            }
+                        }
                     }
 
                     // Scrollable Report Body
+                    val floatingNavPadding = LocalFloatingNavPadding.current
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(scrollState)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 8.dp,
+                                bottom = 16.dp + floatingNavPadding
+                            ),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         when (uiState.currentTab) {
@@ -324,13 +372,29 @@ private fun ReportsScreenContent(
                                                 ExpenseCategoryChart(
                                                     categories = uiState.expenseCategories,
                                                     selectedCategory = uiState.selectedExpenseCategory,
-                                                    onCategoryClick = onExpenseCategorySelected
+                                                    selectedCategories = uiState.selectedExpenseCategories,
+                                                    isSelectionMode = uiState.isExpenseSelectionMode,
+                                                    onCategoryClick = onExpenseCategorySelected,
+                                                    onClearSelection = onClearExpenseCategorySelection
+                                                )
+
+                                                ExpenseCategorySelectionSummary(
+                                                    isVisible = uiState.isExpenseSelectionMode,
+                                                    selectedCategories = uiState.selectedExpenseCategories,
+                                                    totalCategoriesCount = uiState.expenseCategories.count { it.totalAmount > 0.0 },
+                                                    onRemoveCategory = onRemoveSelectedExpenseCategory,
+                                                    onSelectAll = onSelectAllExpenseCategories,
+                                                    onClearAll = onClearExpenseCategorySelection
                                                 )
 
                                                 ExpenseCategoryList(
                                                     categories = uiState.expenseCategories,
                                                     selectedCategory = uiState.selectedExpenseCategory,
-                                                    onCategorySelected = onExpenseCategorySelected
+                                                    selectedCategories = uiState.selectedExpenseCategories,
+                                                    isSelectionMode = uiState.isExpenseSelectionMode,
+                                                    onToggleSelectionMode = onToggleExpenseSelectionMode,
+                                                    onCategorySelected = onExpenseCategorySelected,
+                                                    onCategoryLongPress = onExpenseCategoryLongPress
                                                 )
                                             }
                                         }

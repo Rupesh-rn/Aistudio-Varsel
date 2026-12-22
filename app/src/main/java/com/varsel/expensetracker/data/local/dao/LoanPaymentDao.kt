@@ -27,6 +27,15 @@ interface LoanPaymentDao {
     @Query("SELECT * FROM loan_payments WHERE linkedTransactionId = :transactionId LIMIT 1")
     suspend fun getPaymentByTransactionId(transactionId: Long): LoanPaymentEntity?
 
+    @Query("SELECT * FROM loan_payments WHERE id = :id LIMIT 1")
+    suspend fun getPaymentByIdSync(id: Long): LoanPaymentEntity?
+
+    @Query("UPDATE loan_payments SET linkedTransactionId = :transactionId WHERE id = :paymentId")
+    suspend fun updateLinkedTransaction(paymentId: Long, transactionId: Long?)
+
+    @Query("UPDATE loan_payments SET linkedTransactionId = NULL WHERE linkedTransactionId = :transactionId")
+    suspend fun clearLinksForTransactionId(transactionId: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPayment(payment: LoanPaymentEntity): Long
 

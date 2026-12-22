@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.varsel.expensetracker.category.CategoryIconCatalog
@@ -48,10 +50,21 @@ fun CategorySection(
     transactionType: TransactionType = TransactionType.EXPENSE,
     availableCategories: List<String> = emptyList(),
     onCategorySelected: (String) -> Unit,
-    onNewCategoryClick: () -> Unit
+    onNewCategoryClick: () -> Unit,
+    isExpanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null
 ) {
     val isIncome = transactionType == TransactionType.INCOME || transactionType == TransactionType.CREDIT
-    var isExpanded by remember { mutableStateOf(true) }
+    var internalExpanded by remember { mutableStateOf(false) }
+    val expanded = isExpanded ?: internalExpanded
+    val toggleExpanded: () -> Unit = {
+        val next = !expanded
+        if (onExpandedChange != null) {
+            onExpandedChange(next)
+        } else {
+            internalExpanded = next
+        }
+    }
 
     val displayCategories = remember(transactionType, availableCategories, selectedCategory) {
         val dynamicCategoryUis = availableCategories.map { name ->
@@ -84,9 +97,11 @@ fun CategorySection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { isExpanded = !isExpanded }
-                .padding(vertical = 4.dp),
+                .clickable(onClick = toggleExpanded)
+                .padding(vertical = 4.dp)
+                .testTag("transaction_category_toggle"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -121,8 +136,8 @@ fun CategorySection(
             }
 
             Icon(
-                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = if (isExpanded) "Collapse Categories" else "Expand Categories",
+                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse Categories" else "Expand Categories",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp)
             )
@@ -130,7 +145,7 @@ fun CategorySection(
 
         // Compact Category Pills with Vector Icons and Semantic Palette
         AnimatedVisibility(
-            visible = isExpanded,
+            visible = expanded,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {

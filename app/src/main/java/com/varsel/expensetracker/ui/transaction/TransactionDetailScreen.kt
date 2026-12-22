@@ -108,6 +108,7 @@ fun TransactionDetailScreen(
     var newCategoryName by remember { mutableStateOf("") }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showImportedLockedInfoDialog by remember { mutableStateOf(false) }
+    var isCategoryExpanded by remember(transactionId) { mutableStateOf(false) }
 
     //--------------------------------------------------
     // Load transaction
@@ -136,6 +137,7 @@ fun TransactionDetailScreen(
     //--------------------------------------------------
     LaunchedEffect(saveCompleted) {
         if (saveCompleted) {
+            isCategoryExpanded = false
             viewModel.consumeSaveCompleted()
             onBackClick()
         }
@@ -186,6 +188,7 @@ fun TransactionDetailScreen(
                             viewModel.prepareSaveSmartRuleDialog()
                             showSaveConfirmDialog = true
                         } else {
+                            isCategoryExpanded = false
                             viewModel.saveChanges(
                                 createSmartRule = false,
                                 applyToSimilar = false,
@@ -370,7 +373,9 @@ fun TransactionDetailScreen(
                         onNewCategoryClick = {
                             newCategoryName = ""
                             showAddCategoryDialog = true
-                        }
+                        },
+                        isExpanded = isCategoryExpanded,
+                        onExpandedChange = { isCategoryExpanded = it }
                     )
 
                     // Transaction Role
@@ -747,6 +752,7 @@ fun TransactionDetailScreen(
                     Button(
                         onClick = {
                             showSaveConfirmDialog = false
+                            isCategoryExpanded = false
                             viewModel.saveChanges(
                                 createSmartRule = rememberSmartRule,
                                 applyToSimilar = state.applyToSimilarTransactions,
