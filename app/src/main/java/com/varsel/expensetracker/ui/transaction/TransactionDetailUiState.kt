@@ -59,6 +59,8 @@ sealed interface TransactionDetailUiState {
 
         val editableReferenceNumber: String = "",
 
+        val editableNotes: String = "",
+
         val hasChanges: Boolean,
 
         val isSaving: Boolean = false,

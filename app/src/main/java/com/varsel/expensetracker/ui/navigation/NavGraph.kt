@@ -229,6 +229,9 @@ composable(
         },
         onTransactionClick = { txId ->
             navController.navigate("transaction_detail/$txId")
+        },
+        onNavigateToBudgetDetail = { targetId ->
+            navController.navigate("budget_detail/$targetId")
         }
     )
 }

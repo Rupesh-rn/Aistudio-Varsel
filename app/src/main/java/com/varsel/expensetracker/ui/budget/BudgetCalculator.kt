@@ -6,7 +6,10 @@ import com.varsel.expensetracker.category.CategoryIconCatalog
 import com.varsel.expensetracker.data.local.entity.BudgetEntity
 import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.model.TransactionType
+import com.varsel.expensetracker.ui.budget.model.BudgetAdjustmentPlan
+import com.varsel.expensetracker.ui.budget.model.BudgetGroupUiModel
 import com.varsel.expensetracker.ui.budget.model.BudgetHistoryUiModel
+import com.varsel.expensetracker.ui.budget.model.BudgetMatchPreview
 import com.varsel.expensetracker.ui.budget.model.BudgetPastPeriodUiModel
 import com.varsel.expensetracker.ui.budget.model.BudgetTrendPoint
 import com.varsel.expensetracker.ui.budget.model.BudgetUiModel
@@ -16,12 +19,252 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 object BudgetCalculator {
 
     fun formatCurrency(amount: Double, round: Boolean = false): String {
         return com.varsel.expensetracker.util.CurrencyFormatter.format(amount, includeDecimals = !round)
+    }
+
+    fun parseMatchKeywords(csv: String?): List<String> {
+        if (csv.isNullOrBlank()) return emptyList()
+        return csv.split(',', '\n')
+            .map { it.trim().lowercase(Locale.getDefault()) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+
+    fun normalizeMatchKeywords(csv: String?): String? {
+        val parsed = parseMatchKeywords(csv)
+        return if (parsed.isEmpty()) null else parsed.joinToString(", ")
+    }
+
+    fun isTargeted(budget: BudgetEntity): Boolean {
+        return parseMatchKeywords(budget.matchKeywords).isNotEmpty()
+    }
+
+    private fun isAllCategoriesName(categoryName: String): Boolean {
+        return categoryName.equals("ALL", ignoreCase = true) ||
+            categoryName.equals("All Expenses", ignoreCase = true) ||
+            categoryName.equals("All Savings", ignoreCase = true) ||
+            categoryName.equals("Total Savings", ignoreCase = true)
+    }
+
+    fun matchesKeyword(text: String, keyword: String): Boolean {
+        val normalizedKeyword = keyword.trim()
+        if (normalizedKeyword.isEmpty() || text.isBlank()) return false
+        val useWordBoundary = normalizedKeyword.length <= 4 && normalizedKeyword.all { it.isLetterOrDigit() }
+        return if (useWordBoundary) {
+            Regex("(?<![A-Za-z0-9])${Regex.escape(normalizedKeyword)}(?![A-Za-z0-9])", RegexOption.IGNORE_CASE)
+                .containsMatchIn(text)
+        } else {
+            text.contains(normalizedKeyword, ignoreCase = true)
+        }
+    }
+
+    fun matchesTransactionText(
+        description: String,
+        rawDescription: String?,
+        keywords: List<String>,
+        notes: String? = null
+    ): Boolean {
+        if (keywords.isEmpty()) return true
+        return keywords.any { kw ->
+            matchesKeyword(description, kw) ||
+                (!rawDescription.isNullOrBlank() && matchesKeyword(rawDescription, kw)) ||
+                (!notes.isNullOrBlank() && matchesKeyword(notes, kw))
+        }
+    }
+
+    fun periodShortLabel(period: String): String = when (period.uppercase(Locale.getDefault())) {
+        "WEEKLY" -> "wk"
+        "YEARLY" -> "yr"
+        else -> "mo"
+    }
+
+    fun toMonthlyEquivalent(amount: Double, period: String): Double = when (period.uppercase(Locale.getDefault())) {
+        "WEEKLY" -> (amount * 52.0) / 12.0
+        "YEARLY" -> amount / 12.0
+        else -> amount
+    }
+
+    fun fromMonthlyEquivalent(monthlyAmount: Double, period: String): Double = when (period.uppercase(Locale.getDefault())) {
+        "WEEKLY" -> (monthlyAmount * 12.0) / 52.0
+        "YEARLY" -> monthlyAmount * 12.0
+        else -> monthlyAmount
+    }
+
+    /**
+     * Reconciles parent category budget vs. child targeted budget limits in either direction.
+     * - Parent created/edited lower than an existing child target -> raises parent amount to fit.
+     * - Child created/edited higher than its existing parent -> raises parent amount to accommodate child.
+     * Compares normalized monthly equivalents when periods differ, preserving exact numbers when periods match.
+     */
+    fun computeBudgetLimitAdjustment(
+        name: String,
+        categoryName: String,
+        amount: Double,
+        period: String,
+        budgetType: String,
+        matchKeywords: String?,
+        existingBudgets: List<BudgetEntity>,
+        editingBudgetId: Long? = null
+    ): BudgetAdjustmentPlan {
+        if (!budgetType.equals("EXPENSE", ignoreCase = true) || amount <= 0.0 || categoryName.isBlank()) {
+            return BudgetAdjustmentPlan(effectiveAmount = amount)
+        }
+
+        val normalizedCategory = categoryName.trim()
+        val isTarget = parseMatchKeywords(matchKeywords).isNotEmpty()
+        val others = existingBudgets.filter { b ->
+            (editingBudgetId == null || b.id != editingBudgetId) &&
+                b.budgetType.equals("EXPENSE", ignoreCase = true) &&
+                b.categoryName.trim().equals(normalizedCategory, ignoreCase = true)
+        }
+
+        val enteredMonthly = toMonthlyEquivalent(amount, period)
+        val displayName = name.trim().ifBlank { normalizedCategory }
+        val thisPeriodLabel = periodShortLabel(period)
+
+        if (!isTarget) {
+            val childTargets = others.filter { isTargeted(it) }
+            val largestChild = childTargets.maxByOrNull { toMonthlyEquivalent(it.amount, it.period) }
+                ?: return BudgetAdjustmentPlan(effectiveAmount = amount)
+            val largestChildMonthly = toMonthlyEquivalent(largestChild.amount, largestChild.period)
+
+            if (largestChildMonthly > enteredMonthly + 0.01) {
+                val samePeriod = largestChild.period.equals(period, ignoreCase = true)
+                val adjustedParentAmount = if (samePeriod) {
+                    largestChild.amount
+                } else {
+                    ceil(fromMonthlyEquivalent(largestChildMonthly, period))
+                }
+                val childPeriodLabel = periodShortLabel(largestChild.period)
+                val childDisplay = "${formatCurrency(largestChild.amount, round = true)}/$childPeriodLabel" +
+                    if (!samePeriod) " (≈ ${formatCurrency(largestChildMonthly, round = true)}/mo)" else ""
+                val warning = "Targeted budget '${largestChild.name}' ($childDisplay) is higher than " +
+                    "${formatCurrency(amount, round = true)}/$thisPeriodLabel. Saving will raise " +
+                    "'$displayName' to ${formatCurrency(adjustedParentAmount, round = true)}/$thisPeriodLabel."
+                val confirmation = "Raised '$displayName' budget to " +
+                    "${formatCurrency(adjustedParentAmount, round = true)}/$thisPeriodLabel to fit '${largestChild.name}'."
+                return BudgetAdjustmentPlan(
+                    effectiveAmount = adjustedParentAmount,
+                    warningMessage = warning,
+                    confirmationMessage = confirmation
+                )
+            }
+        } else {
+            val parent = others.firstOrNull { !isTargeted(it) }
+                ?: return BudgetAdjustmentPlan(effectiveAmount = amount)
+            val parentMonthly = toMonthlyEquivalent(parent.amount, parent.period)
+
+            if (enteredMonthly > parentMonthly + 0.01) {
+                val samePeriod = parent.period.equals(period, ignoreCase = true)
+                val adjustedParentAmount = if (samePeriod) {
+                    amount
+                } else {
+                    ceil(fromMonthlyEquivalent(enteredMonthly, parent.period))
+                }
+                val parentPeriodLabel = periodShortLabel(parent.period)
+                val warning = "Parent budget '${parent.name}' is currently " +
+                    "${formatCurrency(parent.amount, round = true)}/$parentPeriodLabel. Saving will raise " +
+                    "'${parent.name}' to ${formatCurrency(adjustedParentAmount, round = true)}/$parentPeriodLabel " +
+                    "to accommodate '$displayName'."
+                val confirmation = "Raised '${parent.name}' budget to " +
+                    "${formatCurrency(adjustedParentAmount, round = true)}/$parentPeriodLabel to accommodate '$displayName'."
+                return BudgetAdjustmentPlan(
+                    effectiveAmount = amount,
+                    parentToRaise = parent,
+                    raisedParentAmount = adjustedParentAmount,
+                    warningMessage = warning,
+                    confirmationMessage = confirmation
+                )
+            }
+        }
+
+        return BudgetAdjustmentPlan(effectiveAmount = amount)
+    }
+
+    fun computeMatchPreview(
+        categoryName: String,
+        keywordsCsv: String?,
+        period: String,
+        startDayOfMonth: Int,
+        transactions: List<Transaction>,
+        referenceTime: Long = System.currentTimeMillis()
+    ): BudgetMatchPreview {
+        val keywords = parseMatchKeywords(keywordsCsv)
+        if (keywords.isEmpty()) return BudgetMatchPreview(matchCount = 0, totalAmount = 0.0)
+        val bounds = calculatePeriodBounds(
+            period = period,
+            startDayOfMonth = startDayOfMonth,
+            referenceTime = referenceTime
+        )
+        val isAll = isAllCategoriesName(categoryName)
+        val matched = transactions.filter { tx ->
+            tx.type == TransactionType.EXPENSE &&
+                !tx.isTransfer &&
+                tx.dateTimestamp in bounds.startMillis..bounds.endMillis &&
+                (isAll || tx.category.equals(categoryName, ignoreCase = true)) &&
+                matchesTransactionText(tx.description, tx.rawDescription, keywords, tx.notes)
+        }
+        return BudgetMatchPreview(
+            matchCount = matched.size,
+            totalAmount = matched.sumOf { it.amount }
+        )
+    }
+
+    fun groupBudgets(budgets: List<BudgetUiModel>): List<BudgetGroupUiModel> {
+        val parents = budgets.filter { !it.isTargeted }
+        val targets = budgets.filter { it.isTargeted }
+
+        val parentKeyToId = mutableMapOf<Pair<String, String>, Long>()
+        for (parent in parents) {
+            val key = parent.budget.budgetType.uppercase(Locale.getDefault()) to
+                parent.budget.categoryName.trim().lowercase(Locale.getDefault())
+            if (key !in parentKeyToId) {
+                parentKeyToId[key] = parent.budget.id
+            }
+        }
+
+        val targetsByParentId = mutableMapOf<Long, MutableList<BudgetUiModel>>()
+        val orphanedTargetIds = mutableSetOf<Long>()
+
+        for (target in targets) {
+            val key = target.budget.budgetType.uppercase(Locale.getDefault()) to
+                target.budget.categoryName.trim().lowercase(Locale.getDefault())
+            val parentId = parentKeyToId[key]
+            if (parentId != null) {
+                targetsByParentId.getOrPut(parentId) { mutableListOf() }.add(target)
+            } else {
+                orphanedTargetIds.add(target.budget.id)
+            }
+        }
+
+        val groups = mutableListOf<BudgetGroupUiModel>()
+        for (model in budgets) {
+            if (!model.isTargeted) {
+                groups.add(
+                    BudgetGroupUiModel(
+                        parent = model,
+                        nestedTargets = targetsByParentId[model.budget.id].orEmpty()
+                    )
+                )
+            } else if (model.budget.id in orphanedTargetIds) {
+                groups.add(BudgetGroupUiModel(parent = model, nestedTargets = emptyList()))
+            }
+        }
+        return groups
+    }
+
+    fun computeTopLevelTotals(budgets: List<BudgetUiModel>): Triple<Double, Double, Double> {
+        val topLevel = groupBudgets(budgets).map { it.parent }
+        val totalLimit = topLevel.sumOf { it.budget.amount }
+        val totalSpent = topLevel.sumOf { it.amountSpent }
+        val totalLeft = (totalLimit - totalSpent).coerceAtLeast(0.0)
+        return Triple(totalLimit, totalSpent, totalLeft)
     }
 
     data class PeriodBounds(
@@ -174,10 +417,9 @@ object BudgetCalculator {
 
         // Filter contributing transactions
         val isSavings = budget.budgetType.equals("SAVINGS", ignoreCase = true)
-        val isAllCategories = budget.categoryName.equals("ALL", ignoreCase = true) ||
-                budget.categoryName.equals("All Expenses", ignoreCase = true) ||
-                budget.categoryName.equals("All Savings", ignoreCase = true) ||
-                budget.categoryName.equals("Total Savings", ignoreCase = true)
+        val isAllCategories = isAllCategoriesName(budget.categoryName)
+        val keywords = parseMatchKeywords(budget.matchKeywords)
+        val isTargeted = keywords.isNotEmpty()
 
         val contributingTransactions = transactions.filter { tx ->
             val matchesType = if (isSavings) {
@@ -188,7 +430,8 @@ object BudgetCalculator {
             matchesType &&
                     !tx.isTransfer &&
                     tx.dateTimestamp in bounds.startMillis..bounds.endMillis &&
-                    (isAllCategories || tx.category.equals(budget.categoryName, ignoreCase = true))
+                    (isAllCategories || tx.category.equals(budget.categoryName, ignoreCase = true)) &&
+                    matchesTransactionText(tx.description, tx.rawDescription, keywords, tx.notes)
         }.sortedByDescending { it.dateTimestamp }
 
         val amountSpent = contributingTransactions.sumOf { it.amount }
@@ -276,7 +519,9 @@ object BudgetCalculator {
             categoryColorHex = categoryColorHex,
             transactions = contributingTransactions,
             dailySpending = dailyPoints,
-            targetDailyAllowance = targetDailyAllowance
+            targetDailyAllowance = targetDailyAllowance,
+            keywords = keywords,
+            isTargeted = isTargeted
         )
     }
 
@@ -287,10 +532,9 @@ object BudgetCalculator {
         monthsCount: Int = 12
     ): BudgetHistoryUiModel {
         val isSavings = budget.budgetType.equals("SAVINGS", ignoreCase = true)
-        val isAllCategories = budget.categoryName.equals("ALL", ignoreCase = true) ||
-                budget.categoryName.equals("All Expenses", ignoreCase = true) ||
-                budget.categoryName.equals("All Savings", ignoreCase = true) ||
-                budget.categoryName.equals("Total Savings", ignoreCase = true)
+        val isAllCategories = isAllCategoriesName(budget.categoryName)
+        val keywords = parseMatchKeywords(budget.matchKeywords)
+        val isTargeted = keywords.isNotEmpty()
 
         val allCategoryExpenses = transactions.filter { tx ->
             val matchesType = if (isSavings) {
@@ -300,7 +544,8 @@ object BudgetCalculator {
             }
             matchesType &&
                     !tx.isTransfer &&
-                    (isAllCategories || tx.category.equals(budget.categoryName, ignoreCase = true))
+                    (isAllCategories || tx.category.equals(budget.categoryName, ignoreCase = true)) &&
+                    matchesTransactionText(tx.description, tx.rawDescription, keywords, tx.notes)
         }
 
         val totalAllTimeSpent = allCategoryExpenses.sumOf { it.amount }
@@ -383,7 +628,9 @@ object BudgetCalculator {
             pastPeriods = sortedPastPeriods,
             trendPoints = trendPoints,
             categoryIcon = categoryIcon,
-            categoryColorHex = categoryColorHex
+            categoryColorHex = categoryColorHex,
+            keywords = keywords,
+            isTargeted = isTargeted
         )
     }
 }

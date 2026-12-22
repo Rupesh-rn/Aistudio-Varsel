@@ -97,6 +97,7 @@ class TransactionDetailViewModel @Inject constructor(
                     selectedType = transaction.type,
                     selectedDateTimestamp = transaction.dateTimestamp,
                     editableReferenceNumber = transaction.referenceNumber.orEmpty(),
+                    editableNotes = transaction.notes.orEmpty(),
                     hasChanges = false,
                     isSaving = false,
                     categories = categories,
@@ -528,7 +529,8 @@ class TransactionDetailViewModel @Inject constructor(
         val orig = state.transaction
         val baseChanged = state.editableDescription != orig.description ||
             state.selectedCategory != orig.category ||
-            state.selectedRole != orig.role
+            state.selectedRole != orig.role ||
+            state.editableNotes != orig.notes.orEmpty()
         if (baseChanged) return true
 
         if (!orig.isImported) {
@@ -580,6 +582,12 @@ class TransactionDetailViewModel @Inject constructor(
     fun updateReferenceNumber(ref: String) {
         val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
         val updated = current.copy(editableReferenceNumber = ref)
+        _uiState.value = updated.copy(hasChanges = computeHasChanges(updated))
+    }
+
+    fun updateNotes(notes: String) {
+        val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
+        val updated = current.copy(editableNotes = notes)
         _uiState.value = updated.copy(hasChanges = computeHasChanges(updated))
     }
 
@@ -768,6 +776,8 @@ class TransactionDetailViewModel @Inject constructor(
             val finalTimestamp = if (!current.transaction.isImported) current.selectedDateTimestamp else current.transaction.dateTimestamp
             val finalReference = if (!current.transaction.isImported) current.editableReferenceNumber.takeIf { it.isNotBlank() } else current.transaction.referenceNumber
 
+            val finalNotes = current.editableNotes.trim().takeIf { it.isNotEmpty() }
+
             val updatedTransaction = current.transaction.copy(
                 amount = finalAmount,
                 type = finalType,
@@ -775,7 +785,8 @@ class TransactionDetailViewModel @Inject constructor(
                 referenceNumber = finalReference,
                 description = current.editableDescription.ifBlank { current.transaction.description },
                 category = current.selectedCategory,
-                role = current.selectedRole
+                role = current.selectedRole,
+                notes = finalNotes
             )
 
             try {

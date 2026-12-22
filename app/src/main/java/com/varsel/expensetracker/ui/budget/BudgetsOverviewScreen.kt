@@ -55,6 +55,7 @@ fun BudgetsOverviewScreen(
     var showManageSheet by remember { mutableStateOf(false) }
     var editBudgetTarget by remember { mutableStateOf<BudgetEntity?>(null) }
     var selectedBudgetType by remember { mutableStateOf("EXPENSE") }
+    var createTargetedMode by remember { mutableStateOf(false) }
 
     val isScrolled by remember {
         derivedStateOf {
@@ -72,8 +73,24 @@ fun BudgetsOverviewScreen(
     )
 
     val floatingNavPadding = com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Long
+            )
+        }
+    }
 
     Scaffold(
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = floatingNavPadding)
+            )
+        },
         contentWindowInsets = if (floatingNavPadding > 0.dp) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             Surface(
@@ -123,8 +140,8 @@ fun BudgetsOverviewScreen(
                                     exit = fadeOut() + shrinkVertically()
                                 ) {
                                     Text(
-                                        text = "${state.budgets.size} active • ${BudgetCalculator.formatCurrency(state.totalAmountSpent, round = true)} spent",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = "${state.budgetGroups.size} active • ${BudgetCalculator.formatCurrency(state.totalAmountSpent, round = true)} spent",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -173,12 +190,14 @@ fun BudgetsOverviewScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Budget Cards list
-            items(state.budgets, key = { it.budget.id }) { budgetModel ->
+            // Grouped Budget Cards list (parent budgets with nested targeted trackers)
+            items(state.budgetGroups, key = { it.parent.budget.id }) { group ->
                 BudgetCard(
-                    budgetUiModel = budgetModel,
-                    onClick = { onNavigateToBudgetDetail(budgetModel.budget.id) },
-                    onHistoryClick = { onNavigateToBudgetHistory(budgetModel.budget.id) }
+                    budgetUiModel = group.parent,
+                    nestedTargets = group.nestedTargets,
+                    onClick = { onNavigateToBudgetDetail(group.parent.budget.id) },
+                    onHistoryClick = { onNavigateToBudgetHistory(group.parent.budget.id) },
+                    onTargetClick = { targetId -> onNavigateToBudgetDetail(targetId) }
                 )
             }
 
@@ -284,9 +303,11 @@ fun BudgetsOverviewScreen(
             AddEditBudgetBottomSheet(
                 existingBudget = editBudgetTarget,
                 initialBudgetType = editBudgetTarget?.budgetType ?: "EXPENSE",
+                transactions = state.allTransactions,
+                existingBudgets = state.allBudgets.map { it.budget },
                 categories = state.availableCategories,
                 onDismiss = { editBudgetTarget = null },
-                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName ->
+                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName, matchKeywords ->
                     editBudgetTarget?.let { existing ->
                         viewModel.updateBudget(
                             existing.copy(
@@ -299,7 +320,8 @@ fun BudgetsOverviewScreen(
                                 spendingLimitType = spendingLimitType,
                                 budgetType = budgetType,
                                 colorHex = colorHex,
-                                iconName = iconName
+                                iconName = iconName,
+                                matchKeywords = BudgetCalculator.normalizeMatchKeywords(matchKeywords)
                             )
                         )
                     }
@@ -317,7 +339,13 @@ fun BudgetsOverviewScreen(
             BudgetChooserBottomSheet(
                 onDismiss = { showChooserSheet = false },
                 onSelectType = { type ->
-                    selectedBudgetType = type
+                    if (type == "TARGETED_EXPENSE") {
+                        selectedBudgetType = "EXPENSE"
+                        createTargetedMode = true
+                    } else {
+                        selectedBudgetType = type
+                        createTargetedMode = false
+                    }
                     showChooserSheet = false
                     showAddSheet = true
                 }
@@ -328,9 +356,15 @@ fun BudgetsOverviewScreen(
         if (showAddSheet) {
             AddEditBudgetBottomSheet(
                 initialBudgetType = selectedBudgetType,
+                isTargetedMode = createTargetedMode,
+                transactions = state.allTransactions,
+                existingBudgets = state.allBudgets.map { it.budget },
                 categories = state.availableCategories,
-                onDismiss = { showAddSheet = false },
-                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName ->
+                onDismiss = {
+                    showAddSheet = false
+                    createTargetedMode = false
+                },
+                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName, matchKeywords ->
                     viewModel.createBudget(
                         name = name,
                         categoryName = categoryName,
@@ -341,9 +375,11 @@ fun BudgetsOverviewScreen(
                         spendingLimitType = spendingLimitType,
                         budgetType = budgetType,
                         colorHex = colorHex,
-                        iconName = iconName
+                        iconName = iconName,
+                        matchKeywords = matchKeywords
                     )
                     showAddSheet = false
+                    createTargetedMode = false
                 }
             )
         }

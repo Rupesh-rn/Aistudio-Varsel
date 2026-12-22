@@ -420,6 +420,126 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `migrate from v22 to v23 adds nullable matchKeywords on budgets and preserves existing rows`() = runBlocking {
+        val dbName = "migration_v22_to_v23.db"
+        val schemaRelative = "schemas/com.varsel.expensetracker.data.local.AppDatabase/22.json"
+        val schemaFile = listOf(
+            File(schemaRelative),
+            File("app/$schemaRelative")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Expected exported Room schema file at $schemaRelative", schemaFile)
+
+        val root = JSONObject(schemaFile!!.readText())
+        val entities = root.getJSONObject("database").getJSONArray("entities")
+
+        createVersionedDatabase(dbName, startVersion = 22) { db ->
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val tableName = entity.getString("tableName")
+                val createSql = entity.getString("createSql").replace("${'$'}{TABLE_NAME}", tableName)
+                db.execSQL(createSql)
+                val indices = entity.optJSONArray("indices")
+                if (indices != null) {
+                    for (j in 0 until indices.length()) {
+                        val indexSql = indices.getJSONObject(j).getString("createSql")
+                            .replace("${'$'}{TABLE_NAME}", tableName)
+                        db.execSQL(indexSql)
+                    }
+                }
+            }
+            db.execSQL(
+                """
+                INSERT INTO budgets (id, name, categoryName, amount, period, startDayOfMonth, limitTotalType, spendingLimitType, budgetType, createdAt)
+                VALUES (5, 'Dining & Food', 'Dining & Food', 4000.0, 'MONTHLY', 1, 'CONTRIBUTED', 'FIXED', 'EXPENSE', 1700000000000)
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val budgets = migratedDb.budgetDao().getAllBudgetsList()
+            assertEquals(1, budgets.size)
+            assertEquals(5L, budgets[0].id)
+            assertEquals("Dining & Food", budgets[0].name)
+            assertEquals(null, budgets[0].matchKeywords)
+
+            val insertedId = migratedDb.budgetDao().insertBudget(
+                com.varsel.expensetracker.data.local.entity.BudgetEntity(
+                    name = "Tea",
+                    categoryName = "Dining & Food",
+                    amount = 500.0,
+                    matchKeywords = "tea, chai"
+                )
+            )
+            val savedTarget = migratedDb.budgetDao().getBudgetByIdSnapshot(insertedId)
+            assertNotNull(savedTarget)
+            assertEquals("tea, chai", savedTarget?.matchKeywords)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrate from v23 to v24 adds nullable notes on transactions and preserves existing rows`() = runBlocking {
+        val dbName = "migration_v23_to_v24.db"
+        val schemaRelative = "schemas/com.varsel.expensetracker.data.local.AppDatabase/23.json"
+        val schemaFile = listOf(
+            File(schemaRelative),
+            File("app/$schemaRelative")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Expected exported Room schema file at $schemaRelative", schemaFile)
+
+        val root = JSONObject(schemaFile!!.readText())
+        val entities = root.getJSONObject("database").getJSONArray("entities")
+
+        createVersionedDatabase(dbName, startVersion = 23) { db ->
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val tableName = entity.getString("tableName")
+                val createSql = entity.getString("createSql").replace("${'$'}{TABLE_NAME}", tableName)
+                db.execSQL(createSql)
+                val indices = entity.optJSONArray("indices")
+                if (indices != null) {
+                    for (j in 0 until indices.length()) {
+                        val indexSql = indices.getJSONObject(j).getString("createSql")
+                            .replace("${'$'}{TABLE_NAME}", tableName)
+                        db.execSQL(indexSql)
+                    }
+                }
+            }
+            db.execSQL(
+                """
+                INSERT INTO transactions (id, amount, type, description, category, dateTimestamp, role)
+                VALUES (77, 450.0, 'EXPENSE', 'PVR Cinemas', 'Entertainment', 1700000000000, 'NORMAL')
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val txs = migratedDb.transactionDao().getAllTransactionsList()
+            assertEquals(1, txs.size)
+            assertEquals(77L, txs[0].id)
+            assertEquals("PVR Cinemas", txs[0].description)
+            assertEquals(null, txs[0].notes)
+
+            migratedDb.transactionDao().updateTransaction(txs[0].copy(notes = "movie and tea"))
+            val updated = migratedDb.transactionDao().getTransactionById(77L)
+            assertEquals("movie and tea", updated?.notes)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
     fun `opening higher version database without destructive downgrade throws and preserves rows`() {
         val dbName = "downgrade_protection_test.db"
         val futureVersion = AppDatabase.DATABASE_VERSION + 1

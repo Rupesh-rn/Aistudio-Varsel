@@ -237,8 +237,8 @@ class DashboardViewModel @Inject constructor(
                     if (filtered.isNotEmpty()) filtered else savingsGoals
                 }
 
-                val totalBudgetLimit = visibleBudgets.sumOf { it.budget.amount }
-                val totalBudgetSpent = visibleBudgets.sumOf { it.amountSpent }
+                val (totalBudgetLimit, totalBudgetSpent, _) =
+                    BudgetCalculator.computeTopLevelTotals(visibleBudgets)
                 val totalGoalTarget = visibleGoals.sumOf { it.budget.amount }
                 val totalGoalSaved = visibleGoals.sumOf { it.amountSpent }
                 val rawAccounts = baseDashboard.balanceSummary.accounts

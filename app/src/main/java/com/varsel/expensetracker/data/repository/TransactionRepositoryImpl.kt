@@ -635,7 +635,8 @@ fun TransactionEntity.toDomain():
             },
 
         bankName = bankName,
-        rawDescription = rawDescription
+        rawDescription = rawDescription,
+        notes = notes
     )
 }
 
@@ -704,6 +705,9 @@ fun Transaction.toEntity():
             bankName,
 
         rawDescription =
-            rawDescription
+            rawDescription,
+
+        notes =
+            notes
     )
 }

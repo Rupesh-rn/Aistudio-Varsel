@@ -83,7 +83,12 @@ data class Transaction(
     /**
      * Original uncleaned transaction narration from statement or OCR.
      */
-    val rawDescription: String? = null
+    val rawDescription: String? = null,
+
+    /**
+     * Optional user-entered personal note for this transaction.
+     */
+    val notes: String? = null
 ) {
     val isImported: Boolean
         get() = !transactionFingerprint.isNullOrBlank() || !rawDescription.isNullOrBlank()

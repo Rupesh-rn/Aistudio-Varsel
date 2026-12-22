@@ -79,6 +79,7 @@ class BackupRestoreEngine @Inject constructor(
                 put("role", t.role)
                 putOpt("bankName", t.bankName)
                 putOpt("rawDescription", t.rawDescription)
+                putOpt("notes", t.notes)
             }
             txArray.put(obj)
         }
@@ -116,6 +117,7 @@ class BackupRestoreEngine @Inject constructor(
                 putOpt("colorHex", b.colorHex)
                 putOpt("iconName", b.iconName)
                 put("createdAt", b.createdAt)
+                putOpt("matchKeywords", b.matchKeywords)
             }
             budgetArray.put(obj)
         }
@@ -405,7 +407,8 @@ class BackupRestoreEngine @Inject constructor(
                             transferLinkId = o.optStringOrNull("transferLinkId"),
                             role = o.optString("role", "NORMAL"),
                             bankName = o.optStringOrNull("bankName"),
-                            rawDescription = o.optStringOrNull("rawDescription")
+                            rawDescription = o.optStringOrNull("rawDescription"),
+                            notes = o.optStringOrNull("notes")
                         )
                     )
                 }
@@ -431,7 +434,8 @@ class BackupRestoreEngine @Inject constructor(
                             budgetType = o.optString("budgetType", "EXPENSE"),
                             colorHex = o.optStringOrNull("colorHex"),
                             iconName = o.optStringOrNull("iconName"),
-                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                            matchKeywords = o.optStringOrNull("matchKeywords")
                         )
                     )
                 }

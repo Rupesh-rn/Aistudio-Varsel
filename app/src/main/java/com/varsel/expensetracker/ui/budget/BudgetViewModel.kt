@@ -8,20 +8,28 @@ import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.preference.BudgetDisplayRepository
 import com.varsel.expensetracker.domain.repository.BudgetRepository
 import com.varsel.expensetracker.domain.repository.TransactionRepository
+import com.varsel.expensetracker.domain.model.Transaction
+import com.varsel.expensetracker.ui.budget.model.BudgetGroupUiModel
 import com.varsel.expensetracker.ui.budget.model.BudgetHistoryUiModel
 import com.varsel.expensetracker.ui.budget.model.BudgetUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class BudgetScreenState(
     val budgets: List<BudgetUiModel> = emptyList(),
+    val budgetGroups: List<BudgetGroupUiModel> = emptyList(),
     val allBudgets: List<BudgetUiModel> = emptyList(),
+    val allTransactions: List<Transaction> = emptyList(),
     val hiddenBudgetIds: Set<Long> = emptySet(),
     val totalBudgetLimit: Double = 0.0,
     val totalAmountSpent: Double = 0.0,
@@ -37,6 +45,9 @@ class BudgetViewModel @Inject constructor(
     private val categoryDao: CategoryDao,
     private val budgetDisplayRepository: BudgetDisplayRepository
 ) : ViewModel() {
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages: Flow<String> = _messages.receiveAsFlow()
 
     val uiState: StateFlow<BudgetScreenState> = combine(
         budgetRepository.getAllBudgets(),
@@ -55,14 +66,14 @@ class BudgetViewModel @Inject constructor(
         }
 
         val visibleBudgets = allBudgetUiModels.filter { it.budget.id !in displayConfig.hiddenBudgetIds }
-
-        val totalLimit = visibleBudgets.sumOf { it.budget.amount }
-        val totalSpent = visibleBudgets.sumOf { it.amountSpent }
-        val totalLeft = (totalLimit - totalSpent).coerceAtLeast(0.0)
+        val budgetGroups = BudgetCalculator.groupBudgets(visibleBudgets)
+        val (totalLimit, totalSpent, totalLeft) = BudgetCalculator.computeTopLevelTotals(visibleBudgets)
 
         BudgetScreenState(
             budgets = visibleBudgets,
+            budgetGroups = budgetGroups,
             allBudgets = allBudgetUiModels,
+            allTransactions = transactions,
             hiddenBudgetIds = displayConfig.hiddenBudgetIds,
             totalBudgetLimit = totalLimit,
             totalAmountSpent = totalSpent,
@@ -124,28 +135,67 @@ class BudgetViewModel @Inject constructor(
         spendingLimitType: String = "FIXED",
         budgetType: String = "EXPENSE",
         colorHex: String? = null,
-        iconName: String? = null
+        iconName: String? = null,
+        matchKeywords: String? = null
     ) {
         viewModelScope.launch {
-            val budget = BudgetEntity(
-                name = name.ifBlank { categoryName },
+            val normalizedKeywords = BudgetCalculator.normalizeMatchKeywords(matchKeywords)
+            val resolvedName = name.ifBlank { categoryName }
+            val existingBudgets = budgetRepository.getAllBudgets().first()
+            val plan = BudgetCalculator.computeBudgetLimitAdjustment(
+                name = resolvedName,
                 categoryName = categoryName,
                 amount = amount,
+                period = period,
+                budgetType = budgetType,
+                matchKeywords = normalizedKeywords,
+                existingBudgets = existingBudgets
+            )
+            if (plan.parentToRaise != null && plan.raisedParentAmount != null) {
+                budgetRepository.updateBudget(plan.parentToRaise.copy(amount = plan.raisedParentAmount))
+            }
+            val budget = BudgetEntity(
+                name = resolvedName,
+                categoryName = categoryName,
+                amount = plan.effectiveAmount,
                 period = period,
                 startDayOfMonth = startDayOfMonth,
                 limitTotalType = limitTotalType,
                 spendingLimitType = spendingLimitType,
                 budgetType = budgetType,
                 colorHex = colorHex,
-                iconName = iconName
+                iconName = iconName,
+                matchKeywords = normalizedKeywords
             )
             budgetRepository.insertBudget(budget)
+            plan.confirmationMessage?.let { _messages.send(it) }
         }
     }
 
     fun updateBudget(budget: BudgetEntity) {
         viewModelScope.launch {
-            budgetRepository.updateBudget(budget)
+            val normalizedKeywords = BudgetCalculator.normalizeMatchKeywords(budget.matchKeywords)
+            val existingBudgets = budgetRepository.getAllBudgets().first()
+            val plan = BudgetCalculator.computeBudgetLimitAdjustment(
+                name = budget.name,
+                categoryName = budget.categoryName,
+                amount = budget.amount,
+                period = budget.period,
+                budgetType = budget.budgetType,
+                matchKeywords = normalizedKeywords,
+                existingBudgets = existingBudgets,
+                editingBudgetId = budget.id
+            )
+            if (plan.parentToRaise != null && plan.raisedParentAmount != null) {
+                budgetRepository.updateBudget(plan.parentToRaise.copy(amount = plan.raisedParentAmount))
+            }
+            budgetRepository.updateBudget(
+                budget.copy(
+                    amount = plan.effectiveAmount,
+                    matchKeywords = normalizedKeywords
+                )
+            )
+            plan.confirmationMessage?.let { _messages.send(it) }
         }
     }
 

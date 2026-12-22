@@ -32,7 +32,27 @@ data class BudgetUiModel(
     val categoryColorHex: String,
     val transactions: List<Transaction>,
     val dailySpending: List<DailySpendingPoint>,
-    val targetDailyAllowance: Double
+    val targetDailyAllowance: Double,
+    val keywords: List<String> = emptyList(),
+    val isTargeted: Boolean = false
+)
+
+data class BudgetGroupUiModel(
+    val parent: BudgetUiModel,
+    val nestedTargets: List<BudgetUiModel> = emptyList()
+)
+
+data class BudgetMatchPreview(
+    val matchCount: Int,
+    val totalAmount: Double
+)
+
+data class BudgetAdjustmentPlan(
+    val effectiveAmount: Double,
+    val parentToRaise: BudgetEntity? = null,
+    val raisedParentAmount: Double? = null,
+    val warningMessage: String? = null,
+    val confirmationMessage: String? = null
 )
 
 data class BudgetTrendPoint(
@@ -59,5 +79,7 @@ data class BudgetHistoryUiModel(
     val pastPeriods: List<BudgetPastPeriodUiModel>,
     val trendPoints: List<BudgetTrendPoint>,
     val categoryIcon: ImageVector,
-    val categoryColorHex: String
+    val categoryColorHex: String,
+    val keywords: List<String> = emptyList(),
+    val isTargeted: Boolean = false
 )

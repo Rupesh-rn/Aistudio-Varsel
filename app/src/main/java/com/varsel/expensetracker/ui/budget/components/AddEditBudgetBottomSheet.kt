@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,12 +32,18 @@ import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.category.CategoryIconCatalog
 import com.varsel.expensetracker.data.local.entity.BudgetEntity
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
+import com.varsel.expensetracker.domain.model.Transaction
+import com.varsel.expensetracker.ui.budget.BudgetCalculator
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditBudgetBottomSheet(
     existingBudget: BudgetEntity? = null,
     initialBudgetType: String = "EXPENSE",
+    isTargetedMode: Boolean = !existingBudget?.matchKeywords.isNullOrBlank(),
+    initialCategoryName: String? = null,
+    transactions: List<Transaction> = emptyList(),
+    existingBudgets: List<BudgetEntity> = emptyList(),
     categories: List<CategoryEntity>,
     onDismiss: () -> Unit,
     onSave: (
@@ -48,7 +56,8 @@ fun AddEditBudgetBottomSheet(
         spendingLimitType: String,
         budgetType: String,
         colorHex: String?,
-        iconName: String?
+        iconName: String?,
+        matchKeywords: String?
     ) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
@@ -56,15 +65,20 @@ fun AddEditBudgetBottomSheet(
 
     val budgetType = existingBudget?.budgetType ?: initialBudgetType
     val isSavings = budgetType.equals("SAVINGS", ignoreCase = true)
+    val isTargeted = !isSavings && isTargetedMode
 
     var name by remember { mutableStateOf(existingBudget?.name ?: "") }
+    var keywordsText by remember { mutableStateOf(existingBudget?.matchKeywords.orEmpty()) }
+    var keywordsManuallyEdited by remember { mutableStateOf(!existingBudget?.matchKeywords.isNullOrBlank()) }
     var selectedCategory by remember {
         mutableStateOf(
-            existingBudget?.categoryName ?: if (isSavings) {
-                categories.firstOrNull { it.type == "INCOME" }?.name ?: "All Savings"
-            } else {
-                categories.firstOrNull { it.name.contains("Food", ignoreCase = true) }?.name ?: "Dining & Food"
-            }
+            existingBudget?.categoryName
+                ?: initialCategoryName
+                ?: if (isSavings) {
+                    categories.firstOrNull { it.type == "INCOME" }?.name ?: "All Savings"
+                } else {
+                    categories.firstOrNull { it.name.contains("Food", ignoreCase = true) }?.name ?: "Dining & Food"
+                }
         )
     }
     var amountText by remember {
@@ -91,8 +105,10 @@ fun AddEditBudgetBottomSheet(
             Text(
                 text = when {
                     existingBudget != null && isSavings -> "Edit Savings Budget"
+                    existingBudget != null && isTargeted -> "Edit Targeted Budget"
                     existingBudget != null -> "Edit Expense Budget"
                     isSavings -> "New Savings Budget"
+                    isTargeted -> "New Targeted Budget"
                     else -> "New Expense Budget"
                 },
                 style = MaterialTheme.typography.headlineSmall,
@@ -104,7 +120,11 @@ fun AddEditBudgetBottomSheet(
 
             // Category Selection Chips
             Text(
-                text = if (isSavings) "Select Savings Category" else "Select Expense Category",
+                text = when {
+                    isSavings -> "Select Savings Category"
+                    isTargeted -> "Parent Expense Category"
+                    else -> "Select Expense Category"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -133,7 +153,7 @@ fun AddEditBudgetBottomSheet(
                         selected = isSelected,
                         onClick = {
                             selectedCategory = catName
-                            if (name.isBlank() || allCategoryOptions.any { it.first.equals(name, ignoreCase = true) }) {
+                            if (!isTargeted && (name.isBlank() || allCategoryOptions.any { it.first.equals(name, ignoreCase = true) })) {
                                 name = when (catName) {
                                     "All Expenses" -> "Overall Spending"
                                     "All Savings" -> "Total Savings"
@@ -159,15 +179,123 @@ fun AddEditBudgetBottomSheet(
             // Budget Name Field
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
-                label = { Text(if (isSavings) "Goal / Budget Name" else "Budget Name") },
-                placeholder = { Text(if (isSavings) "e.g. Emergency Fund, Investments" else "e.g. Food, Entertainment") },
+                onValueChange = { input ->
+                    name = input
+                    if (isTargeted && !keywordsManuallyEdited) {
+                        keywordsText = input.trim().lowercase()
+                    }
+                },
+                label = {
+                    Text(
+                        when {
+                            isSavings -> "Goal / Budget Name"
+                            isTargeted -> "Target Name"
+                            else -> "Budget Name"
+                        }
+                    )
+                },
+                placeholder = {
+                    Text(
+                        when {
+                            isSavings -> "e.g. Emergency Fund, Investments"
+                            isTargeted -> "e.g. Tea, Coffee, Parking"
+                            else -> "e.g. Food, Entertainment"
+                        }
+                    )
+                },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("budget_name_input"),
                 shape = RoundedCornerShape(14.dp)
             )
+
+            if (isTargeted) {
+                Spacer(modifier = Modifier.height(14.dp))
+
+                val normalizedCategoryForPreview =
+                    if (selectedCategory == "All Expenses" || selectedCategory == "All Savings") "ALL" else selectedCategory
+                val matchPreview = remember(
+                    normalizedCategoryForPreview,
+                    keywordsText,
+                    selectedPeriod,
+                    startDay,
+                    transactions
+                ) {
+                    BudgetCalculator.computeMatchPreview(
+                        categoryName = normalizedCategoryForPreview,
+                        keywordsCsv = keywordsText,
+                        period = selectedPeriod,
+                        startDayOfMonth = startDay.toIntOrNull() ?: 1,
+                        transactions = transactions
+                    )
+                }
+                val parsedKeywords = remember(keywordsText) {
+                    BudgetCalculator.parseMatchKeywords(keywordsText)
+                }
+
+                OutlinedTextField(
+                    value = keywordsText,
+                    onValueChange = { input ->
+                        keywordsManuallyEdited = true
+                        keywordsText = input
+                    },
+                    label = { Text("Target Keywords") },
+                    placeholder = { Text("e.g. tea, chai, irani") },
+                    supportingText = {
+                        Text(
+                            text = "Comma-separated words matched in descriptions & bank narrations. Still counts in $selectedCategory.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.TrackChanges,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("budget_keywords_input"),
+                    shape = RoundedCornerShape(14.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val previewBg = when {
+                    parsedKeywords.isEmpty() -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    matchPreview.matchCount > 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                }
+                val previewContent = when {
+                    parsedKeywords.isEmpty() -> MaterialTheme.colorScheme.onSurfaceVariant
+                    matchPreview.matchCount > 0 -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val previewText = when {
+                    parsedKeywords.isEmpty() -> "Enter at least one keyword to start tracking."
+                    matchPreview.matchCount > 0 ->
+                        "Matches ${matchPreview.matchCount} ${if (matchPreview.matchCount == 1) "transaction" else "transactions"} • ${BudgetCalculator.formatCurrency(matchPreview.totalAmount, round = true)} this period"
+                    else -> "No matching transactions in this period yet — future matches appear automatically."
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = previewBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("budget_keywords_preview")
+                ) {
+                    Text(
+                        text = previewText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = previewContent,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -360,7 +488,69 @@ fun AddEditBudgetBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(20.dp))
+
+            val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+            val finalCategoryForCheck =
+                if (selectedCategory == "All Expenses" || selectedCategory == "All Savings") "ALL" else selectedCategory
+            val adjustmentPlan = remember(
+                name,
+                finalCategoryForCheck,
+                parsedAmount,
+                selectedPeriod,
+                budgetType,
+                isTargeted,
+                keywordsText,
+                existingBudgets,
+                existingBudget?.id
+            ) {
+                BudgetCalculator.computeBudgetLimitAdjustment(
+                    name = name,
+                    categoryName = finalCategoryForCheck,
+                    amount = parsedAmount,
+                    period = selectedPeriod,
+                    budgetType = budgetType,
+                    matchKeywords = if (isTargeted) keywordsText else null,
+                    existingBudgets = existingBudgets,
+                    editingBudgetId = existingBudget?.id
+                )
+            }
+
+            if (adjustmentPlan.warningMessage != null) {
+                val warnColor = Color(0xFFF59E0B)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = warnColor.copy(alpha = 0.12f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, warnColor.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp)
+                        .testTag("budget_limit_adjustment_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = "Limit Adjustment Warning",
+                            tint = Color(0xFFB45309),
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(20.dp)
+                        )
+                        Text(
+                            text = adjustmentPlan.warningMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             // Action Buttons
             Row(
@@ -384,13 +574,16 @@ fun AddEditBudgetBottomSheet(
                     }
                 }
 
-                val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
                 val isAmountValid = parsedAmount > 0.0
+                val hasValidKeywords = !isTargeted || BudgetCalculator.parseMatchKeywords(keywordsText).isNotEmpty()
+                val canSave = isAmountValid && hasValidKeywords
 
                 Button(
                     onClick = {
                         val amount = amountText.toDoubleOrNull() ?: return@Button
                         if (amount <= 0.0) return@Button
+                        val finalKeywords = if (isTargeted) BudgetCalculator.normalizeMatchKeywords(keywordsText) else null
+                        if (isTargeted && finalKeywords == null) return@Button
                         val startDayInt = startDay.toIntOrNull() ?: 1
                         val finalCategory = if (selectedCategory == "All Expenses" || selectedCategory == "All Savings") "ALL" else selectedCategory
                         val finalName = if (name.isBlank()) finalCategory else name
@@ -406,10 +599,11 @@ fun AddEditBudgetBottomSheet(
                             spendingLimitType,
                             budgetType,
                             catEntity?.colorHex,
-                            catEntity?.iconName
+                            catEntity?.iconName,
+                            finalKeywords
                         )
                     },
-                    enabled = isAmountValid,
+                    enabled = canSave,
                     modifier = Modifier
                         .weight(if (existingBudget != null && onDelete != null) 1.5f else 1f)
                         .height(52.dp)

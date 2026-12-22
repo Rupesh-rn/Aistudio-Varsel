@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -67,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -182,7 +184,10 @@ fun TransactionDetailScreen(
                         }
                     },
                     onSaveClick = {
-                        if (isImported) {
+                        val onlyNotesChanged = state.editableDescription == state.transaction.description &&
+                            state.selectedCategory == state.transaction.category &&
+                            state.selectedRole == state.transaction.role
+                        if (isImported && !onlyNotesChanged) {
                             rememberSmartRule = false
                             viewModel.setApplyToSimilar(false)
                             viewModel.prepareSaveSmartRuleDialog()
@@ -377,6 +382,61 @@ fun TransactionDetailScreen(
                         isExpanded = isCategoryExpanded,
                         onExpandedChange = { isCategoryExpanded = it }
                     )
+
+                    // Notes (category-scoped matching for targeted budgets & search)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.EditNote,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Notes",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            OutlinedTextField(
+                                value = state.editableNotes,
+                                onValueChange = viewModel::updateNotes,
+                                placeholder = {
+                                    Text("Add personal notes (e.g. movie and tea with friends)")
+                                },
+                                supportingText = {
+                                    Text(
+                                        text = "Searchable and matched against targeted budgets in ${state.selectedCategory} only.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                },
+                                minLines = 2,
+                                maxLines = 4,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("transaction_notes_input"),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                        }
+                    }
 
                     // Transaction Role
                     TransactionRoleSection(

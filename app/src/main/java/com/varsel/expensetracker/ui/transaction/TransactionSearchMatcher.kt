@@ -27,6 +27,7 @@ internal object TransactionSearchMatcher {
 
         if (transaction.description.lowercase().contains(query)) return true
         if (transaction.category.lowercase().contains(query)) return true
+        if (transaction.notes?.lowercase()?.contains(query) == true) return true
         if (transaction.referenceNumber?.lowercase()?.contains(query) == true) return true
 
         if (cleanAmountQuery.isNotEmpty() && (

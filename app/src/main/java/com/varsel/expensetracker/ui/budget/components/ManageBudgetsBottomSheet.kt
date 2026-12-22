@@ -223,6 +223,21 @@ fun ManageBudgetsBottomSheet(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        if (budgetModel.isTargeted) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
+                                            ) {
+                                                Text(
+                                                    text = "TARGET",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
                                         if (isHidden) {
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Surface(
@@ -240,8 +255,13 @@ fun ManageBudgetsBottomSheet(
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
+                                    val subtitle = if (budgetModel.isTargeted) {
+                                        "${budgetModel.budget.categoryName} • ${currencyFormatter.format(budgetModel.budget.amount)} • ${budgetModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}"
+                                    } else {
+                                        "${currencyFormatter.format(budgetModel.budget.amount)} • ${budgetModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}"
+                                    }
                                     Text(
-                                        text = "${currencyFormatter.format(budgetModel.budget.amount)} • ${budgetModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}",
+                                        text = subtitle,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,

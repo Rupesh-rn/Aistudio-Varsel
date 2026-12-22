@@ -514,8 +514,15 @@ class DataQualityAuditEngine @Inject constructor(
         }
 
         for (budget in budgets.filter { it.budgetType.equals("EXPENSE", ignoreCase = true) }) {
-            val spent = monthExpenses.filter {
-                it.category.equals(budget.categoryName, ignoreCase = true)
+            val keywords = com.varsel.expensetracker.ui.budget.BudgetCalculator.parseMatchKeywords(budget.matchKeywords)
+            val spent = monthExpenses.filter { tx ->
+                tx.category.equals(budget.categoryName, ignoreCase = true) &&
+                    com.varsel.expensetracker.ui.budget.BudgetCalculator.matchesTransactionText(
+                        description = tx.description,
+                        rawDescription = tx.rawDescription,
+                        keywords = keywords,
+                        notes = tx.notes
+                    )
             }.sumOf { it.amount }
 
             if (spent > budget.amount && budget.amount > 0.0) {

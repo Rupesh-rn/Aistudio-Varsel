@@ -19,10 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,6 +52,7 @@ fun BudgetDetailScreen(
     onBackClick: () -> Unit,
     onNavigateToHistory: (Long) -> Unit,
     onTransactionClick: (Long) -> Unit,
+    onNavigateToBudgetDetail: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val detailFlow = remember(budgetId, referenceTime) { viewModel.getBudgetDetail(budgetId, referenceTime) }
@@ -57,6 +60,7 @@ fun BudgetDetailScreen(
     val state by viewModel.uiState.collectAsState()
 
     var showEditSheet by remember { mutableStateOf(false) }
+    var showAddTargetSheet by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -95,7 +99,19 @@ fun BudgetDetailScreen(
         MaterialTheme.colorScheme.primary
     }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Long
+            )
+        }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -217,7 +233,53 @@ fun BudgetDetailScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    if (currentModel.isTargeted) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = accentColor.copy(alpha = 0.14f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.TrackChanges,
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = currentModel.budget.categoryName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accentColor
+                                    )
+                                }
+                            }
+                            currentModel.keywords.take(4).forEach { kw ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                ) {
+                                    Text(
+                                        text = kw,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     val leftOrOverText = if (currentModel.isOverBudget) {
                         "${BudgetCalculator.formatCurrency(currentModel.overBudgetAmount, round = true)} over of ${BudgetCalculator.formatCurrency(currentModel.budget.amount, round = true)}"
@@ -227,7 +289,7 @@ fun BudgetDetailScreen(
 
                     Text(
                         text = leftOrOverText,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold,
                         color = if (currentModel.isOverBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -340,6 +402,132 @@ fun BudgetDetailScreen(
                 }
             }
 
+            // Targeted Breakdown Section (only for parent expense category budgets)
+            val isParentExpenseBudget = !currentModel.isTargeted &&
+                !currentModel.budget.budgetType.equals("SAVINGS", ignoreCase = true)
+            if (isParentExpenseBudget) {
+                val childTargets = state.allBudgets.filter { target ->
+                    target.isTargeted &&
+                        target.budget.budgetType.equals(currentModel.budget.budgetType, ignoreCase = true) &&
+                        target.budget.categoryName.equals(currentModel.budget.categoryName, ignoreCase = true)
+                }
+
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Targeted Trackers",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                TextButton(
+                                    onClick = { showAddTargetSheet = true },
+                                    modifier = Modifier.testTag("add_target_budget_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Add Target")
+                                }
+                            }
+
+                            if (childTargets.isEmpty()) {
+                                Text(
+                                    text = "Track specific items inside ${currentModel.budget.categoryName} (for example, Tea or Coffee) using description keywords.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                            } else {
+                                childTargets.forEachIndexed { index, target ->
+                                    val sharePct = if (currentModel.amountSpent > 0.0) {
+                                        ((target.amountSpent / currentModel.amountSpent) * 100).toInt()
+                                    } else 0
+                                    val barColor = if (target.isOverBudget) MaterialTheme.colorScheme.error else accentColor
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onNavigateToBudgetDetail(target.budget.id) }
+                                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = target.budget.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "$sharePct% of ${currentModel.budget.categoryName} • ${target.keywords.joinToString(" · ")}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "${BudgetCalculator.formatCurrency(target.amountSpent, round = true)} / ${BudgetCalculator.formatCurrency(target.budget.amount, round = true)}",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (target.isOverBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            if (target.spentRatio > 0.005f) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(target.spentRatio.coerceIn(0f, 1f))
+                                                        .fillMaxHeight()
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(barColor)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (index < childTargets.lastIndex) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Contributing Transactions Section Header
             item {
                 Text(
@@ -354,7 +542,11 @@ fun BudgetDetailScreen(
             if (currentModel.transactions.isEmpty()) {
                 item {
                     Text(
-                        text = "No expenses recorded in this period yet.",
+                        text = if (currentModel.isTargeted) {
+                            "No matching transactions in this period yet — future matches appear automatically."
+                        } else {
+                            "No expenses recorded in this period yet."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 12.dp)
@@ -409,9 +601,11 @@ fun BudgetDetailScreen(
         if (showEditSheet) {
             AddEditBudgetBottomSheet(
                 existingBudget = currentModel.budget,
+                transactions = state.allTransactions,
+                existingBudgets = state.allBudgets.map { it.budget },
                 categories = state.availableCategories,
                 onDismiss = { showEditSheet = false },
-                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName ->
+                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName, matchKeywords ->
                     viewModel.updateBudget(
                         currentModel.budget.copy(
                             name = name,
@@ -423,7 +617,8 @@ fun BudgetDetailScreen(
                             spendingLimitType = spendingLimitType,
                             budgetType = budgetType,
                             colorHex = colorHex ?: currentModel.budget.colorHex,
-                            iconName = iconName ?: currentModel.budget.iconName
+                            iconName = iconName ?: currentModel.budget.iconName,
+                            matchKeywords = BudgetCalculator.normalizeMatchKeywords(matchKeywords)
                         )
                     )
                     showEditSheet = false
@@ -431,6 +626,35 @@ fun BudgetDetailScreen(
                 onDelete = {
                     showEditSheet = false
                     showDeleteConfirm = true
+                }
+            )
+        }
+
+        // Quick Add Target Bottom Sheet (pre-filled with parent category)
+        if (showAddTargetSheet) {
+            AddEditBudgetBottomSheet(
+                initialBudgetType = "EXPENSE",
+                isTargetedMode = true,
+                initialCategoryName = currentModel.budget.categoryName,
+                transactions = state.allTransactions,
+                existingBudgets = state.allBudgets.map { it.budget },
+                categories = state.availableCategories,
+                onDismiss = { showAddTargetSheet = false },
+                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName, matchKeywords ->
+                    viewModel.createBudget(
+                        name = name,
+                        categoryName = categoryName,
+                        amount = amount,
+                        period = period,
+                        startDayOfMonth = startDay,
+                        limitTotalType = limitTotalType,
+                        spendingLimitType = spendingLimitType,
+                        budgetType = budgetType,
+                        colorHex = colorHex,
+                        iconName = iconName,
+                        matchKeywords = matchKeywords
+                    )
+                    showAddTargetSheet = false
                 }
             )
         }

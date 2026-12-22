@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.*
@@ -71,6 +72,19 @@ fun BudgetChooserBottomSheet(
                 backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                 testTag = "choice_expense_budget",
                 onClick = { onSelectType("EXPENSE") }
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Targeted Expense Budget Card
+            BudgetTypeOptionCard(
+                title = "Targeted expense",
+                description = "Track a specific item inside a category—like Tea under Dining & Food—using description keywords.",
+                icon = Icons.Outlined.TrackChanges,
+                iconColor = MaterialTheme.colorScheme.secondary,
+                backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                testTag = "choice_targeted_expense_budget",
+                onClick = { onSelectType("TARGETED_EXPENSE") }
             )
 
             Spacer(modifier = Modifier.height(14.dp))
