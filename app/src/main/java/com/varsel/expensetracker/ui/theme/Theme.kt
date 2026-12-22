@@ -10,7 +10,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -109,9 +109,9 @@ private val RoseDarkColorScheme = darkColorScheme(
 
 /**
  * Main Material You Theme wrapper for Varsel Expense Tracker.
- * 
- * Supports dynamic wallpaper colors on Android 12+, customizable static palettes,
- * System/Light/Dark modes, and AMOLED true dark background.
+ *
+ * Supports dynamic wallpaper colors on Android 12+ (including Android 16/17),
+ * customizable static palettes, System/Light/Dark modes, and AMOLED true dark background.
  */
 @Composable
 fun VarselExpenseTrackerTheme(
@@ -122,26 +122,27 @@ fun VarselExpenseTrackerTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    // Observing LocalConfiguration ensures dynamic color schemes re-evaluate when
+    // wallpaper palettes, uiMode, or system theme overlays change at runtime.
+    val configuration = LocalConfiguration.current
     val systemInDark = isSystemInDarkTheme()
-    
+
     val isDark = when (themeMode) {
         ThemeMode.SYSTEM -> systemInDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
 
-    var colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        isDark -> when (accentScheme) {
+    val presetScheme = if (isDark) {
+        when (accentScheme) {
             AccentScheme.EMERALD -> EmeraldDarkColorScheme
             AccentScheme.PURPLE -> PurpleDarkColorScheme
             AccentScheme.OCEAN -> OceanDarkColorScheme
             AccentScheme.AMBER -> AmberDarkColorScheme
             AccentScheme.ROSE -> RoseDarkColorScheme
         }
-        else -> when (accentScheme) {
+    } else {
+        when (accentScheme) {
             AccentScheme.EMERALD -> EmeraldLightColorScheme
             AccentScheme.PURPLE -> PurpleLightColorScheme
             AccentScheme.OCEAN -> OceanLightColorScheme
@@ -150,19 +151,31 @@ fun VarselExpenseTrackerTheme(
         }
     }
 
+    var colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val dynamicContext = configuration.let { context }
+        runCatching {
+            if (isDark) dynamicDarkColorScheme(dynamicContext) else dynamicLightColorScheme(dynamicContext)
+        }.getOrElse { presetScheme }
+    } else {
+        presetScheme
+    }
+
     if (isDark && amoledDark) {
         colorScheme = colorScheme.copy(
             background = AmoledBackground,
-            surface = AmoledSurface
+            surface = AmoledSurface,
+            surfaceContainerLowest = AmoledBackground,
+            surfaceContainerLow = AmoledSurface
         )
     }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.background.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDark
+            val activity = view.context as? Activity ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(activity.window, view)
+            insetsController.isAppearanceLightStatusBars = !isDark
+            insetsController.isAppearanceLightNavigationBars = !isDark
         }
     }
 

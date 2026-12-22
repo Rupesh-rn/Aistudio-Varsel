@@ -55,8 +55,8 @@ fun DashboardBudgetsWidget(
         )
     }
 
-    val cardBg = if (isDark) Color(0xFF0F172A).copy(alpha = 0.65f) else Color(0xFFFFFFFF)
-    val cardBorder = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
+    val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+    val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -242,7 +242,7 @@ fun DashboardBudgetsWidget(
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp)),
                                 color = progressColor,
-                                trackColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
 
                             val remainingText = if (isOver) {
@@ -262,7 +262,7 @@ fun DashboardBudgetsWidget(
 
                     if (index < visibleBudgets.lastIndex) {
                         HorizontalDivider(
-                            color = if (isDark) Color(0xFF334155).copy(alpha = 0.35f) else Color(0xFFE2E8F0),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.25f else 0.45f),
                             thickness = 0.5.dp,
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
@@ -335,8 +335,8 @@ fun DashboardAccountsWidget(
         if (snapshots.isEmpty()) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = if (isDark) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0)),
+                color = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -383,10 +383,10 @@ fun DashboardAccountsWidget(
                     // Compact 2-Line Fintech Account Card
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isDark) Color(0xFF0F172A) else Color(0xFFFFFFFF),
+                        color = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(
                             1.dp,
-                            if (isDark) Color(0xFF334155).copy(alpha = 0.6f) else Color(0xFFE2E8F0)
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
                         ),
                         shadowElevation = if (isDark) 0.dp else 1.5.dp,
                         modifier = Modifier.fillMaxWidth()
@@ -471,7 +471,7 @@ fun DashboardAccountsWidget(
                                     .clip(RoundedCornerShape(3.dp))
                                     .background(
                                         if (isSelected) MaterialTheme.colorScheme.primary
-                                        else (if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1))
+                                        else MaterialTheme.colorScheme.outlineVariant
                                     )
                             )
                         }
@@ -504,8 +504,8 @@ fun DashboardGoalsWidget(
         )
     }
 
-    val cardBg = if (isDark) Color(0xFF0F172A).copy(alpha = 0.65f) else Color(0xFFFFFFFF)
-    val cardBorder = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
+    val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+    val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -672,7 +672,7 @@ fun DashboardGoalsWidget(
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp)),
                                 color = if (isCompleted) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
-                                trackColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
 
                             if (isCompleted) {
@@ -692,7 +692,7 @@ fun DashboardGoalsWidget(
                     }
                     if (index < visibleGoals.lastIndex) {
                         HorizontalDivider(
-                            color = if (isDark) Color(0xFF334155).copy(alpha = 0.35f) else Color(0xFFE2E8F0),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.25f else 0.45f),
                             thickness = 0.5.dp,
                             modifier = Modifier.padding(vertical = 2.dp)
                         )

@@ -226,10 +226,11 @@ fun TransactionScreen(
                                     .clickable { isMonthMenuExpanded = true }
                                     .testTag("month_jumper_button"),
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isDark) Color(0xFF1E293B).copy(alpha = 0.6f) else Color(0xFFF1F5F9),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isMonthMenuExpanded) MaterialTheme.colorScheme.primary else if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
+                                    if (isMonthMenuExpanded) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
                                 )
                             ) {
                                 Row(

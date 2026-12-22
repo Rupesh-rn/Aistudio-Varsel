@@ -127,77 +127,97 @@ fun AppearanceScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             // Dynamic Color Toggle Card (Android 12+)
+            val isDynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val isWallpaperActive = config.dynamicColor && isDynamicSupported
+
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        modifier = Modifier.size(40.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.ColorLens,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ColorLens,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(14.dp))
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Dynamic Color",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.height(20.dp)
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 6.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Dynamic Color",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (isDynamicSupported) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer
                                     ) {
                                         Text(
                                             text = "Android 12+",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isDynamicSupported) {
+                                    "Extract theme accents dynamically from your device wallpaper"
+                                } else {
+                                    "Requires Android 12 or newer; using preset accent palette"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Extract theme accents dynamically from your device wallpaper",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Switch(
+                            checked = config.dynamicColor,
+                            onCheckedChange = { viewModel.setDynamicColor(it) },
+                            enabled = isDynamicSupported,
+                            modifier = Modifier.testTag("dynamic_color_switch")
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        thickness = 0.8.dp
+                    )
 
-                    Switch(
-                        checked = config.dynamicColor,
-                        onCheckedChange = { viewModel.setDynamicColor(it) },
-                        modifier = Modifier.testTag("dynamic_color_switch")
+                    ActivePaletteSwatchStrip(
+                        isWallpaperActive = isWallpaperActive,
+                        presetLabel = config.accentScheme.label
                     )
                 }
             }
@@ -518,3 +538,70 @@ private fun AccentSwatchItem(
         )
     }
 }
+
+@Composable
+private fun ActivePaletteSwatchStrip(
+    isWallpaperActive: Boolean,
+    presetLabel: String
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PaletteSwatchDot(color = scheme.primary, borderColor = scheme.onSurface.copy(alpha = 0.14f))
+            PaletteSwatchDot(color = scheme.secondary, borderColor = scheme.onSurface.copy(alpha = 0.14f))
+            PaletteSwatchDot(color = scheme.tertiary, borderColor = scheme.onSurface.copy(alpha = 0.14f))
+            PaletteSwatchDot(color = scheme.primaryContainer, borderColor = scheme.onSurface.copy(alpha = 0.14f))
+        }
+
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (isWallpaperActive) {
+                scheme.primaryContainer
+            } else {
+                scheme.surfaceContainerHigh
+            }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = if (isWallpaperActive) Icons.Outlined.Wallpaper else Icons.Outlined.Palette,
+                    contentDescription = null,
+                    tint = if (isWallpaperActive) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = if (isWallpaperActive) "Wallpaper Active" else "$presetLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isWallpaperActive) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaletteSwatchDot(
+    color: Color,
+    borderColor: Color
+) {
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(1.dp, borderColor, CircleShape)
+    )
+}
+
