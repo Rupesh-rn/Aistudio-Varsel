@@ -60,23 +60,6 @@ interface TransactionDao {
             TransactionEntity
     )
 
-    @Insert(
-        onConflict =
-            OnConflictStrategy.REPLACE
-    )
-    suspend fun insertTransactionReturningId(
-        transaction: TransactionEntity
-    ): Long
-
-    @Transaction
-    @Insert(
-        onConflict =
-            OnConflictStrategy.REPLACE
-    )
-    suspend fun insertTransactionsReturningIds(
-        transactions: List<TransactionEntity>
-    ): List<Long>
-
     //--------------------------------------------------
     // Update transaction
     //--------------------------------------------------

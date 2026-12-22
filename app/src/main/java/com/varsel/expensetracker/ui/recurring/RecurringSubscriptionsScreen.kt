@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,10 +82,7 @@ fun RecurringSubscriptionsScreen(
         }
     }
 
-    val floatingNavPadding = com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding.current
-
     Scaffold(
-        contentWindowInsets = if (floatingNavPadding > 0.dp) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
@@ -159,8 +154,7 @@ fun RecurringSubscriptionsScreen(
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("Add Item") },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(bottom = floatingNavPadding)
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -176,11 +170,10 @@ fun RecurringSubscriptionsScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    top = paddingValues.calculateTopPadding(),
-                    bottom = (if (floatingNavPadding > 0.dp) floatingNavPadding else paddingValues.calculateBottomPadding()) + 88.dp
-                )
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentPadding = PaddingValues(bottom = 88.dp)
             ) {
                 // Summary Card
                 item {

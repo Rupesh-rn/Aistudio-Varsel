@@ -170,8 +170,6 @@ class BackupRestoreEngine @Inject constructor(
                 put("repaymentType", l.repaymentType)
                 putOpt("benchmarkRate", l.benchmarkRate)
                 putOpt("spreadRate", l.spreadRate)
-                putOpt("matchKeywords", l.matchKeywords)
-                put("autoLinkEnabled", l.autoLinkEnabled)
                 put("createdAt", l.createdAt)
             }
             loanArray.put(obj)
@@ -496,8 +494,6 @@ class BackupRestoreEngine @Inject constructor(
                             repaymentType = o.optString("repaymentType", "MONTHLY_EMI"),
                             benchmarkRate = if (o.has("benchmarkRate") && !o.isNull("benchmarkRate")) o.getDouble("benchmarkRate") else null,
                             spreadRate = if (o.has("spreadRate") && !o.isNull("spreadRate")) o.getDouble("spreadRate") else null,
-                            matchKeywords = o.optStringOrNull("matchKeywords"),
-                            autoLinkEnabled = o.optBoolean("autoLinkEnabled", true),
                             createdAt = o.optLong("createdAt", System.currentTimeMillis())
                         )
                     )

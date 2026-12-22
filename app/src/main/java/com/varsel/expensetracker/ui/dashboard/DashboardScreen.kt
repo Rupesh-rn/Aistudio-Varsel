@@ -35,7 +35,6 @@ import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import com.varsel.expensetracker.ui.components.AppErrorBanner
 import com.varsel.expensetracker.ui.components.InlineErrorView
-import com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding
 import com.varsel.expensetracker.util.AppErrorMessageMapper
 import kotlinx.coroutines.flow.collectLatest
 
@@ -123,13 +122,12 @@ fun DashboardScreen(
                 modifier = Modifier.align(Alignment.Center)
             )
         } else {
-            val floatingNavPadding = LocalFloatingNavPadding.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp + floatingNavPadding)
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
             ) {
                 if (uiState.error != null) {
                     item(key = "dashboard_error_banner") {
@@ -149,16 +147,11 @@ fun DashboardScreen(
                                     GreetingHeader(
                                         onSettingsClick = onNavigateToSettings
                                     )
-                                    val showQualityBanner = qualitySummary?.let {
-                                        it.healthScore < 100 || it.hasIssues
-                                    } ?: false
-                                    if (showQualityBanner) {
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        DataQualityPill(
-                                            summary = qualitySummary,
-                                            onClick = onNavigateToDataQuality
-                                        )
-                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    DataQualityPill(
+                                        summary = qualitySummary,
+                                        onClick = onNavigateToDataQuality
+                                    )
                                 }
                             }
                         }

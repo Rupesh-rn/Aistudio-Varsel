@@ -723,8 +723,9 @@ class DataQualityAuditEngine @Inject constructor(
                 val txCal = Calendar.getInstance().apply { timeInMillis = tx.dateTimestamp }
                 txCal.get(Calendar.MONTH) == currentMonth &&
                     txCal.get(Calendar.YEAR) == currentYear &&
-                    (tx.type.equals("EXPENSE", ignoreCase = true) || tx.type.equals("DEBIT", ignoreCase = true)) &&
-                    txMatchesLoanMetadata(tx, loan, allowAmountOnly = true)
+                    (tx.description.contains(loan.name, ignoreCase = true) ||
+                        (loan.lenderName != null && tx.description.contains(loan.lenderName, ignoreCase = true)) ||
+                        abs(tx.amount - loan.emiAmount) < 2.0)
             }
 
             if (!hasLoanPaymentThisMonth && !hasMatchingTxThisMonth && cal.get(Calendar.DAY_OF_MONTH) >= 15 && loan.emiAmount > 0.0) {
@@ -756,37 +757,25 @@ class DataQualityAuditEngine @Inject constructor(
         loanPayments: List<LoanPaymentEntity>
     ): List<QualityIssue> {
         val issues = mutableListOf<QualityIssue>()
-        val activeLoans = loanAccounts.filter { it.status.equals("ACTIVE", ignoreCase = true) }
-        if (activeLoans.isEmpty()) return emptyList()
+        if (loanAccounts.isEmpty()) return emptyList()
 
         val alreadyLinkedTxIds = loanPayments.mapNotNull { it.linkedTransactionId }.toSet()
-        val genericLoanKeywords = listOf("loan emi", "home loan", "car loan", "personal loan", "hdfc ltd", "bajaj finance", "emi payment")
+        val loanKeywords = listOf("loan emi", "home loan", "car loan", "personal loan", "hdfc ltd", "bajaj finance", "emi payment")
 
         for (tx in transactions) {
             if (tx.id in alreadyLinkedTxIds) continue
-            if (tx.transferLinkId != null) continue
-            if (!tx.type.equals("EXPENSE", ignoreCase = true) && !tx.type.equals("DEBIT", ignoreCase = true)) continue
-
-            val matchedLoan = activeLoans.firstOrNull { loan ->
-                loan.autoLinkEnabled && txMatchesLoanMetadata(tx, loan, allowAmountOnly = false)
-            }
-            val lower = listOfNotNull(tx.description, tx.rawDescription).joinToString(" ").lowercase()
-            val matchesGenericKeyword = genericLoanKeywords.any { lower.contains(it) }
-
-            if (matchedLoan != null || matchesGenericKeyword) {
+            val lower = tx.description.lowercase()
+            val matchesLoan = loanKeywords.any { lower.contains(it) }
+            if (matchesLoan && (tx.type.equals("EXPENSE", ignoreCase = true) || tx.type.equals("DEBIT", ignoreCase = true))) {
                 issues.add(
                     QualityIssue(
                         id = "unlinked_loan_${tx.id}",
                         type = QualityCheckType.UNLINKED_LOAN_PAYMENT,
                         category = QualityCategory.RECURRING_AND_LOANS,
                         severity = QualitySeverity.INFO,
-                        title = if (matchedLoan != null) "Unlinked EMI for ${matchedLoan.name}" else "Potential Unlinked Loan EMI",
+                        title = "Potential Unlinked Loan EMI",
                         description = "'${tx.description}' (${formatCurrency(tx.amount)}) looks like a loan repayment.",
-                        details = if (matchedLoan != null) {
-                            "Matches ${matchedLoan.name}. Open the loan to link this debit and keep your balance accurate."
-                        } else {
-                            "Link this debit to an active loan so your principal balance stays accurate."
-                        },
+                        details = "Link this debit to an active loan so your principal balance stays accurate.",
                         entityId = tx.id,
                         affectedAmount = tx.amount,
                         dateTimestamp = tx.dateTimestamp,
@@ -797,45 +786,6 @@ class DataQualityAuditEngine @Inject constructor(
             }
         }
         return issues
-    }
-
-    private fun txMatchesLoanMetadata(
-        tx: TransactionEntity,
-        loan: LoanAccountEntity,
-        allowAmountOnly: Boolean
-    ): Boolean {
-        val hasLoanAcct = !loan.linkedBankAccountId.isNullOrBlank() || !loan.bankAccountLast4.isNullOrBlank()
-        val hasTxAcct = !tx.accountId.isNullOrBlank() || !tx.accountLast4.isNullOrBlank()
-        var accountMatched = false
-        if (hasLoanAcct && hasTxAcct) {
-            val idMatch = !loan.linkedBankAccountId.isNullOrBlank() && loan.linkedBankAccountId == tx.accountId
-            val last4Match = !loan.bankAccountLast4.isNullOrBlank() && loan.bankAccountLast4 == tx.accountLast4
-            if (!idMatch && !last4Match) return false
-            accountMatched = true
-        }
-
-        val combinedDesc = listOfNotNull(tx.description, tx.rawDescription).joinToString(" ").uppercase()
-        val keywords = loan.matchKeywords
-            ?.split(',', ';', '\n')
-            ?.map { it.trim().uppercase() }
-            ?.filter { it.length >= 2 }
-            .orEmpty()
-        val matchesKeyword = keywords.any { combinedDesc.contains(it) }
-        val cleanedLoanNo = loan.loanAccountNumber
-            ?.uppercase()
-            ?.replace(Regex("[^A-Z0-9]"), "")
-            ?.takeIf { it.length >= 4 }
-        val matchesLoanNo = cleanedLoanNo != null && combinedDesc.replace(Regex("[^A-Z0-9]"), "").contains(cleanedLoanNo)
-        val matchesNameOrLender = combinedDesc.contains(loan.name.uppercase()) ||
-            (!loan.lenderName.isNullOrBlank() && combinedDesc.contains(loan.lenderName.uppercase()))
-        val tolerance = maxOf(10.0, loan.emiAmount * 0.02)
-        val matchesAmount = loan.emiAmount > 0.0 && abs(tx.amount - loan.emiAmount) <= tolerance
-
-        return matchesLoanNo ||
-            (matchesKeyword && (matchesAmount || !allowAmountOnly)) ||
-            (matchesNameOrLender && matchesAmount) ||
-            (allowAmountOnly && matchesAmount) ||
-            (accountMatched && matchesAmount)
     }
 
     // --- Check 15: Old Unsettled Receivables (LENT > 30 days) ---

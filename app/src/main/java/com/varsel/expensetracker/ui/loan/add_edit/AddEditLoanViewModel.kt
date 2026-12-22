@@ -45,8 +45,6 @@ data class AddEditLoanUiState(
     val selectedBankAccountId: String? = null,
     val selectedBankAccountLast4: String? = null,
     val bankAccounts: List<BankAccountOption> = emptyList(),
-    val matchKeywords: String = "",
-    val autoLinkEnabled: Boolean = true,
     val isEditing: Boolean = false,
     val errorMessage: String? = null,
     val isSaving: Boolean = false
@@ -116,8 +114,6 @@ class AddEditLoanViewModel @Inject constructor(
                         loanAccountNumber = loan.loanAccountNumber.orEmpty(),
                         selectedBankAccountId = loan.linkedBankAccountId,
                         selectedBankAccountLast4 = loan.bankAccountLast4,
-                        matchKeywords = loan.matchKeywords.orEmpty(),
-                        autoLinkEnabled = loan.autoLinkEnabled,
                         isEditing = true,
                         isAutoEmi = false
                     )
@@ -235,14 +231,6 @@ class AddEditLoanViewModel @Inject constructor(
         )
     }
 
-    fun onMatchKeywordsChange(keywords: String) {
-        _uiState.value = _uiState.value.copy(matchKeywords = keywords)
-    }
-
-    fun onAutoLinkEnabledChange(enabled: Boolean) {
-        _uiState.value = _uiState.value.copy(autoLinkEnabled = enabled)
-    }
-
     private fun recalculateEmiIfAuto() {
         val state = _uiState.value
         val p = state.principalString.toDoubleOrNull() ?: 0.0
@@ -323,16 +311,7 @@ class AddEditLoanViewModel @Inject constructor(
                 interestType = if (state.loanType == LoanType.HOME_LOAN) state.interestType else InterestRateType.FIXED,
                 repaymentType = if (state.loanType == LoanType.GOLD_LOAN) state.repaymentType else LoanRepaymentType.MONTHLY_EMI,
                 benchmarkRate = if (state.loanType == LoanType.HOME_LOAN && state.interestType == InterestRateType.FLOATING) state.benchmarkRateString.toDoubleOrNull() else null,
-                spreadRate = if (state.loanType == LoanType.HOME_LOAN && state.interestType == InterestRateType.FLOATING) state.spreadRateString.toDoubleOrNull() else null,
-                matchKeywords = state.matchKeywords
-                    .split(',', ';', '\n')
-                    .map { it.trim().uppercase() }
-                    .filter { it.length >= 2 }
-                    .distinct()
-                    .take(8)
-                    .takeIf { it.isNotEmpty() }
-                    ?.joinToString(", "),
-                autoLinkEnabled = state.autoLinkEnabled
+                spreadRate = if (state.loanType == LoanType.HOME_LOAN && state.interestType == InterestRateType.FLOATING) state.spreadRateString.toDoubleOrNull() else null
             )
 
             if (state.isEditing) {

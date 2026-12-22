@@ -63,17 +63,6 @@ class TransactionRepositoryImpl @Inject constructor(
             )
     }
 
-    override suspend fun insertTransactionsReturningIds(
-        transactions: List<Transaction>
-    ): List<Long> {
-        if (transactions.isEmpty()) {
-            return emptyList()
-        }
-        return transactionDao.insertTransactionsReturningIds(
-            transactions.map { it.toEntity() }
-        )
-    }
-
     //--------------------------------------------------
     // Insert single transaction
     //--------------------------------------------------
@@ -86,14 +75,6 @@ class TransactionRepositoryImpl @Inject constructor(
             .insertTransaction(
                 transaction.toEntity()
             )
-    }
-
-    override suspend fun insertTransactionReturningId(
-        transaction: Transaction
-    ): Long {
-        return transactionDao.insertTransactionReturningId(
-            transaction.toEntity()
-        )
     }
 
     //--------------------------------------------------

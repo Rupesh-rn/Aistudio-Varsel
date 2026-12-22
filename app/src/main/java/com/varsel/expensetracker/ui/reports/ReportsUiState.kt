@@ -87,18 +87,6 @@ val customEndDate: LocalDate = LocalDate.now(),
     val selectedExpenseCategory: String? = null,
 
     /**
-     * Whether inline multi-category selection mode is active
-     * in the Expenses Breakdown section.
-     */
-    val isExpenseSelectionMode: Boolean = false,
-
-    /**
-     * Set of expense categories selected for combined total calculation
-     * right on the Reports page.
-     */
-    val selectedExpenseCategories: Set<String> = emptySet(),
-
-    /**
      * Selected income category.
      *
      * null means Overall.
@@ -189,45 +177,6 @@ val customEndDate: LocalDate = LocalDate.now(),
             expenseCategories.firstOrNull {
                 it.category == category
             }
-        }
-
-    /**
-     * Expense categories currently highlighted in the chart/list.
-     * Uses multi-selection when active, otherwise falls back to single drill-down selection.
-     */
-    val activeExpenseCategorySelection: Set<String>
-        get() = if (selectedExpenseCategories.isNotEmpty()) {
-            selectedExpenseCategories
-        } else {
-            setOfNotNull(selectedExpenseCategory)
-        }
-
-    /**
-     * Matching expense category models for the active selection.
-     */
-    val selectedExpenseCategoryModels: List<ReportsExpenseCategory>
-        get() = expenseCategories.filter { it.category in activeExpenseCategorySelection }
-
-    /**
-     * Total expense across all categories in the current report period.
-     */
-    val totalExpenseBreakdownAmount: Double
-        get() = expenseCategories.sumOf { it.totalAmount }
-
-    /**
-     * Combined total expense of the selected categories only.
-     */
-    val selectedExpenseTotal: Double
-        get() = selectedExpenseCategoryModels.sumOf { it.totalAmount }
-
-    /**
-     * Percentage share of total expenses represented by the selected categories.
-     */
-    val selectedExpensePercentage: Double
-        get() = if (totalExpenseBreakdownAmount > 0.0) {
-            (selectedExpenseTotal / totalExpenseBreakdownAmount) * 100.0
-        } else {
-            0.0
         }
 
     /**

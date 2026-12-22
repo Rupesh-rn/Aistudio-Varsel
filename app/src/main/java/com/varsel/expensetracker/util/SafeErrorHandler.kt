@@ -118,15 +118,6 @@ throwable is OcrExtractionException -> {
                 }
             }
 
-            // Database encryption key protection error
-            throwable is com.varsel.expensetracker.security.DatabaseKeyException -> {
-                AppError.KeyStoreError(
-                    reason = throwable.message
-                        ?.takeIf { it.isNotBlank() }
-                        ?: "Database key could not be unlocked"
-                )
-            }
-
             // KeyStore / cryptographic errors
             exceptionName.contains("keystore") ||
                     exceptionName.contains("crypto") -> {

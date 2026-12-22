@@ -46,13 +46,13 @@ object DatabaseModule {
 
         val factory =
             SupportOpenHelperFactory(
-                passphrase.copyOf()
+                passphrase
             )
 
         return Room.databaseBuilder(
             context,
             AppDatabase::class.java,
-            AppDatabase.DATABASE_NAME
+            "encrypted_expense_tracker.db"
         )
             .openHelperFactory(factory)
             .addMigrations(*AppDatabase.ALL_MIGRATIONS)
@@ -61,6 +61,7 @@ object DatabaseModule {
                     categoryDaoProvider
                 )
             )
+            .fallbackToDestructiveMigrationOnDowngrade()
             .build()
     }
 

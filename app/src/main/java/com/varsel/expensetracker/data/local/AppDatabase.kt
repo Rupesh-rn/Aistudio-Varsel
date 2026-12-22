@@ -70,8 +70,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
 
-        const val DATABASE_NAME = "encrypted_expense_tracker.db"
-        const val DATABASE_VERSION = 22
+        const val DATABASE_VERSION = 21
 
         private fun addColumnIfMissing(
             database: SupportSQLiteDatabase,
@@ -631,17 +630,6 @@ val MIGRATION_8_9 =
                 }
             }
 
-        val MIGRATION_21_22 =
-            object : Migration(21, 22) {
-
-                override fun migrate(
-                    database: SupportSQLiteDatabase
-                ) {
-                    addColumnIfMissing(database, "loan_accounts", "matchKeywords", "TEXT")
-                    addColumnIfMissing(database, "loan_accounts", "autoLinkEnabled", "INTEGER NOT NULL DEFAULT 1")
-                }
-            }
-
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -662,8 +650,7 @@ val MIGRATION_8_9 =
             MIGRATION_17_18,
             MIGRATION_18_19,
             MIGRATION_19_20,
-            MIGRATION_20_21,
-            MIGRATION_21_22
+            MIGRATION_20_21
         )
     }
     class SeedCallback(

@@ -71,11 +71,6 @@ data class ImportSummary(
     val recurringMatchedCount: Int = 0,
 
     /**
-     * Number of transactions matched to active loan EMIs.
-     */
-    val loanMatchedCount: Int = 0,
-
-    /**
      * Detailed status label for reconciliation.
      */
     val reconciliationStatusText: String = "Opening + Credits − Debits = Closing"

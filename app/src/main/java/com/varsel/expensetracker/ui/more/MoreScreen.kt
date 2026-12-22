@@ -21,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding
 import com.varsel.expensetracker.ui.settings.general.GeneralSettingsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,13 +41,11 @@ fun MoreScreen(
     val generalConfig by viewModel.generalConfig.collectAsStateWithLifecycle()
     val pinnedTabs = generalConfig.navigationTabs
 
-    val floatingNavPadding = LocalFloatingNavPadding.current
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = 16.dp, bottom = 16.dp + floatingNavPadding)
+            .padding(vertical = 16.dp)
     ) {
         Text(
             text = "Financial Tools",

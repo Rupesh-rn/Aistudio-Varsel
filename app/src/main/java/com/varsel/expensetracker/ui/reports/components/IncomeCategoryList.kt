@@ -2,6 +2,7 @@ package com.varsel.expensetracker.ui.reports.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,8 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.design.CategoryPalette
@@ -58,9 +58,9 @@ fun IncomeCategoryList(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        categories.forEachIndexed { index, category ->
+        categories.forEach { category ->
             val percentage = if (total > 0.0) {
                 (category.totalAmount / total) * 100.0
             } else 0.0
@@ -68,98 +68,116 @@ fun IncomeCategoryList(
             val isSelected = selectedCategory == category.category
             val itemColor = CategoryPalette.colorFor(category.category)
 
+            val unselectedBg = if (isDark) Color(0xFF1E293B).copy(alpha = 0.45f) else Color(0xFFF8FAFC)
+            val unselectedBorder = if (isDark) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0)
+
+            val targetBg = if (isSelected) itemColor.copy(alpha = 0.14f) else unselectedBg
+            val targetBorder = if (isSelected) itemColor.copy(alpha = 0.45f) else unselectedBorder
+
             val backgroundColor by animateColorAsState(
-                targetValue = if (isSelected) itemColor.copy(alpha = if (isDark) 0.16f else 0.09f) else Color.Transparent,
-                animationSpec = tween(160),
+                targetValue = targetBg,
+                animationSpec = tween(180),
                 label = "inc_item_bg"
             )
+            val borderColor by animateColorAsState(
+                targetValue = targetBorder,
+                animationSpec = tween(180),
+                label = "inc_item_border"
+            )
 
-            Row(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(backgroundColor)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable {
                         onCategorySelected(if (isSelected) null else category.category)
-                    }
-                    .padding(horizontal = 6.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    },
+                shape = RoundedCornerShape(16.dp),
+                color = backgroundColor,
+                border = BorderStroke(1.dp, borderColor)
             ) {
-                ReportCategoryIcon(category = category.category)
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = category.category,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
-                        ),
-                        color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    ReportCategoryIcon(category = category.category)
 
-                    val progressFraction = if (total > 0.0) {
-                        (category.totalAmount / total).toFloat().coerceIn(0.015f, 1f)
-                    } else 0.015f
+                    Spacer(modifier = Modifier.width(12.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.88f)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = category.category,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        // Proportional progress track
+                        val progressFraction = if (total > 0.0) {
+                            (category.totalAmount / total).toFloat().coerceIn(0.01f, 1f)
+                        } else 0.01f
+
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(fraction = progressFraction)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(itemColor)
+                                .fillMaxWidth(0.85f)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (isDark) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction = progressFraction)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(itemColor)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = formatter.format(category.totalAmount),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp
+                            ),
+                            color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurface
                         )
+
+                        // Percentage badge
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isSelected) itemColor.copy(alpha = 0.18f) else if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0).copy(alpha = 0.7f)
+                        ) {
+                            Text(
+                                text = "%.1f%%".format(Locale.ENGLISH, percentage),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = formatter.format(category.totalAmount),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.2).sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Text(
-                        text = "%.1f%%".format(Locale.ENGLISH, percentage),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (index < categories.lastIndex && !isSelected) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp, end = 6.dp),
-                    thickness = 0.6.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.25f else 0.4f)
-                )
             }
         }
     }
 }
-

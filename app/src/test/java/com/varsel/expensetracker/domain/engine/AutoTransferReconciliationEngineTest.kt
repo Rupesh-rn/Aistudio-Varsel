@@ -19,9 +19,7 @@ class AutoTransferReconciliationEngineTest {
     private class FakeTransactionDao : TransactionDao {
         override fun getAllTransactions(): Flow<List<TransactionEntity>> = emptyFlow()
         override suspend fun insertTransactions(transactions: List<TransactionEntity>) {}
-        override suspend fun insertTransactionsReturningIds(transactions: List<TransactionEntity>): List<Long> = transactions.map { 0L }
         override suspend fun insertTransaction(transaction: TransactionEntity) {}
-        override suspend fun insertTransactionReturningId(transaction: TransactionEntity): Long = 0L
         override suspend fun updateTransaction(transaction: TransactionEntity) {}
         override suspend fun deleteTransaction(transaction: TransactionEntity) {}
         override suspend fun getTransactionById(id: Long): TransactionEntity? = null

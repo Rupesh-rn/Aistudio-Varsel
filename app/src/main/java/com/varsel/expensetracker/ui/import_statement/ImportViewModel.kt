@@ -9,22 +9,11 @@ import com.varsel.expensetracker.developer.DeveloperRepository
 import com.varsel.expensetracker.developer.ParserDiagnostics
 import com.varsel.expensetracker.developer.ParserDiagnosticsManager
 import com.varsel.expensetracker.domain.engine.AutoTransferReconciliationEngine
-import com.varsel.expensetracker.domain.engine.LoanPaymentMatcherEngine
 import com.varsel.expensetracker.domain.engine.RecurringMatcherEngine
 import com.varsel.expensetracker.domain.model.TransactionType
-import com.varsel.expensetracker.domain.model.loan.LoanPayment
-import com.varsel.expensetracker.domain.model.loan.LoanPaymentType
-import com.varsel.expensetracker.domain.model.loan.LoanStatus
-import com.varsel.expensetracker.domain.repository.LoanRepository
 import com.varsel.expensetracker.domain.repository.RecurringRepository
 import com.varsel.expensetracker.domain.repository.StatementSnapshotRepository
 import com.varsel.expensetracker.domain.repository.TransactionRepository
-import java.time.Instant
-import java.time.YearMonth
-import java.time.ZoneId
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.round
 import com.varsel.expensetracker.parser.StatementImportResult
 import com.varsel.expensetracker.ui.util.UiErrorEvent
 import com.varsel.expensetracker.util.AppError
@@ -70,8 +59,7 @@ sealed interface ImportUiState {
     ) : ImportUiState
 
     data class Saved(
-        val count: Int,
-        val loanLinkedCount: Int = 0
+        val count: Int
     ) : ImportUiState
 
     data class Error(
@@ -100,10 +88,6 @@ class ImportViewModel @Inject constructor(
     private val recurringRepository: RecurringRepository,
 
     private val recurringMatcherEngine: RecurringMatcherEngine,
-
-    private val loanRepository: LoanRepository,
-
-    private val loanPaymentMatcherEngine: LoanPaymentMatcherEngine,
 
     @ApplicationContext private val context: Context
 
@@ -406,45 +390,10 @@ class ImportViewModel @Inject constructor(
                 }
 
                 // --------------------------------------------------
-                // Loan EMI Auto-Matching
-                // --------------------------------------------------
-
-                val activeLoans = try {
-                    loanRepository.getAllLoans().first().filter { it.status == LoanStatus.ACTIVE }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SafeErrorHandler.handle(
-                        tag = "ImportViewModel",
-                        throwable = e,
-                        operationContext = "Load Active Loans"
-                    )
-                    emptyList()
-                }
-
-                val existingLoanPayments = try {
-                    if (activeLoans.isNotEmpty()) loanRepository.getAllPaymentsSync() else emptyList()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SafeErrorHandler.handle(
-                        tag = "ImportViewModel",
-                        throwable = e,
-                        operationContext = "Load Loan Payments"
-                    )
-                    emptyList()
-                }
-                val alreadyLinkedTxIds = existingLoanPayments.mapNotNull { it.linkedTransactionId }.toSet()
-
-                // --------------------------------------------------
                 // Build preview transactions
                 // --------------------------------------------------
 
                 var recurringMatchedCount = 0
-                var loanMatchedCount = 0
-                val consumedPreviewLoanMonths = mutableSetOf<Pair<Long, YearMonth>>()
-                val zoneId = ZoneId.systemDefault()
-
                 val selectableTransactions =
                     result.transactions.map { transaction ->
 
@@ -466,31 +415,6 @@ class ImportViewModel @Inject constructor(
                             recurringMatchedCount++
                         }
 
-                        val loanMatch = if (!isDuplicate && activeLoans.isNotEmpty()) {
-                            val candidate = loanPaymentMatcherEngine.findBestMatchForTransaction(
-                                transaction = transaction,
-                                activeLoans = activeLoans,
-                                allPayments = existingLoanPayments,
-                                alreadyLinkedTxIds = alreadyLinkedTxIds
-                            )
-                            if (candidate != null) {
-                                val txYm = Instant.ofEpochMilli(transaction.dateTimestamp).atZone(zoneId).toLocalDate()
-                                    .let { YearMonth.of(it.year, it.month) }
-                                val key = candidate.loan.id to txYm
-                                if (key !in consumedPreviewLoanMonths) {
-                                    consumedPreviewLoanMonths.add(key)
-                                    loanMatchedCount++
-                                    candidate
-                                } else {
-                                    null
-                                }
-                            } else {
-                                null
-                            }
-                        } else {
-                            null
-                        }
-
                         // Attach the matched recurringItemId to the transaction if matched
                         val enrichedTransaction = if (matchResult != null) {
                             transaction.copy(recurringItemId = matchResult.recurringItem.id)
@@ -502,14 +426,12 @@ class ImportViewModel @Inject constructor(
                             transaction = enrichedTransaction,
                             selected = !isDuplicate,
                             isDuplicate = isDuplicate,
-                            matchedRecurringItem = matchResult,
-                            matchedLoan = loanMatch
+                            matchedRecurringItem = matchResult
                         )
                     }
 
                 val finalSummary = summary.copy(
-                    recurringMatchedCount = recurringMatchedCount,
-                    loanMatchedCount = loanMatchedCount
+                    recurringMatchedCount = recurringMatchedCount
                 )
 
                 _uiState.value =
@@ -607,81 +529,10 @@ class ImportViewModel @Inject constructor(
                     saveStatementSnapshot(snapshotResult)
                 }
 
-                // 2. Perform atomic batch insert of selected transactions and capture generated IDs
-                val insertedIds = transactionRepository.insertTransactionsReturningIds(
+                // 2. Perform atomic batch insert of selected transactions
+                transactionRepository.insertTransactions(
                     selectedTransactions.map { it.transaction }
                 )
-
-                // 2b. Auto-link / create confirmed loan EMI payments for imported statement debits
-                var loanLinkedCount = 0
-                val zoneId = ZoneId.systemDefault()
-                val consumedLoanMonths = mutableSetOf<Pair<Long, YearMonth>>()
-                val consumedPaymentIds = mutableSetOf<Long>()
-
-                selectedTransactions.forEachIndexed { index, sel ->
-                    val insertedTxId = insertedIds.getOrNull(index) ?: return@forEachIndexed
-                    if (insertedTxId <= 0L) return@forEachIndexed
-                    val match = sel.matchedLoan ?: return@forEachIndexed
-                    if (!sel.linkLoanMatch) return@forEachIndexed
-
-                    val txYm = Instant.ofEpochMilli(sel.transaction.dateTimestamp).atZone(zoneId).toLocalDate()
-                        .let { YearMonth.of(it.year, it.month) }
-                    val loanMonthKey = match.loan.id to txYm
-                    if (loanMonthKey in consumedLoanMonths) return@forEachIndexed
-
-                    try {
-                        val existingUnlinked = match.matchedUnlinkedPayment?.takeIf { it.id !in consumedPaymentIds }
-                        if (existingUnlinked != null) {
-                            loanRepository.linkTransactionToPayment(
-                                paymentId = existingUnlinked.id,
-                                transactionId = insertedTxId,
-                                learnKeywords = true
-                            )
-                            consumedPaymentIds.add(existingUnlinked.id)
-                            consumedLoanMonths.add(loanMonthKey)
-                            loanLinkedCount++
-                        } else {
-                            val existingForLoan = loanRepository.getPaymentsForLoan(match.loan.id).first()
-                            val alreadyHasMonthPayment = existingForLoan.any { pay ->
-                                val payYm = Instant.ofEpochMilli(pay.paymentDateTimestamp).atZone(zoneId).toLocalDate()
-                                    .let { YearMonth.of(it.year, it.month) }
-                                payYm == txYm
-                            }
-                            if (!alreadyHasMonthPayment) {
-                                val summary = loanRepository.getLoanSummary(match.loan.id).first()
-                                val outstanding = summary?.currentOutstandingBalance ?: match.loan.principal
-                                val monthlyRate = match.loan.annualInterestRate / (12.0 * 100.0)
-                                val estInterest = round(outstanding * monthlyRate * 100.0) / 100.0
-                                val interestComp = min(sel.transaction.amount, max(0.0, estInterest))
-                                val principalComp = max(0.0, sel.transaction.amount - interestComp)
-
-                                loanRepository.insertPayment(
-                                    payment = LoanPayment(
-                                        loanId = match.loan.id,
-                                        paymentDateTimestamp = sel.transaction.dateTimestamp,
-                                        amount = sel.transaction.amount,
-                                        principalComponent = principalComp,
-                                        interestComponent = interestComp,
-                                        paymentType = LoanPaymentType.REGULAR_EMI,
-                                        linkedTransactionId = insertedTxId,
-                                        notes = "Auto-linked from statement import"
-                                    ),
-                                    createBankTransaction = false
-                                )
-                                consumedLoanMonths.add(loanMonthKey)
-                                loanLinkedCount++
-                            }
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        SafeErrorHandler.handle(
-                            tag = "ImportViewModel",
-                            throwable = e,
-                            operationContext = "Auto-Link Loan Payment After Import"
-                        )
-                    }
-                }
 
                 // 3. Advance occurrence on matched recurring items so user won't get prompted again for the same cycle
                 val matchedItems = selectedTransactions.mapNotNull { sel ->
@@ -722,8 +573,7 @@ class ImportViewModel @Inject constructor(
 
                 _uiState.value =
                     ImportUiState.Saved(
-                        count = selectedTransactions.size,
-                        loanLinkedCount = loanLinkedCount
+                        selectedTransactions.size
                     )
 
             } catch (e: CancellationException) {

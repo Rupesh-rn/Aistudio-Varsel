@@ -218,11 +218,6 @@ class TransactionViewModel @Inject constructor(
 
         }
 
-    val accountBankMap = TransactionSearchMatcher.enrichAccountBankMap(
-        baseMap = buildGlobalAccountBankMap(),
-        transactions = allTransactions
-    )
-
     val searchTransactions =
         if (state.searchQuery.isBlank()) {
 
@@ -230,12 +225,37 @@ class TransactionViewModel @Inject constructor(
 
         } else {
 
+            val query =
+                state.searchQuery
+                    .trim()
+                    .lowercase()
+
+            val cleanAmountQuery = query.replace("₹", "").replace(",", "").trim()
+            val amountDouble = cleanAmountQuery.toDoubleOrNull()
+
             monthTransactions.filter { transaction ->
-                TransactionSearchMatcher.matches(
-                    transaction = transaction,
-                    rawQuery = state.searchQuery,
-                    accountBankMap = accountBankMap
-                )
+                val amountFormatted = "%.2f".format(transaction.amount)
+                val amountIntStr = transaction.amount.toLong().toString()
+                val amountStr = transaction.amount.toString()
+
+                transaction.description
+                    .lowercase()
+                    .contains(query)
+                    ||
+                    transaction.category
+                        .lowercase()
+                        .contains(query)
+                    ||
+                    (transaction.referenceNumber
+                        ?.lowercase()
+                        ?.contains(query) == true)
+                    ||
+                    (cleanAmountQuery.isNotEmpty() && (
+                        amountFormatted.contains(cleanAmountQuery) ||
+                        amountIntStr.contains(cleanAmountQuery) ||
+                        amountStr.contains(cleanAmountQuery) ||
+                        (amountDouble != null && kotlin.math.abs(transaction.amount - amountDouble) < 0.01)
+                    ))
             }
 
         }
@@ -268,6 +288,8 @@ class TransactionViewModel @Inject constructor(
             monthNonTransfers
                 .filter { it.type == TransactionType.EXPENSE }
                 .sumOf { it.amount }
+
+        val accountBankMap = buildGlobalAccountBankMap()
 
         _uiState.update {
 

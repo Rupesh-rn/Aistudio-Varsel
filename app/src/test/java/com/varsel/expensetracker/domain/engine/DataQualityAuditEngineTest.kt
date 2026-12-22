@@ -38,9 +38,7 @@ class DataQualityAuditEngineTest {
                 override fun getAllTransactions(): Flow<List<TransactionEntity>> = emptyFlow()
                 override suspend fun getAllTransactionsList(): List<TransactionEntity> = emptyList()
                 override suspend fun insertTransactions(transactions: List<TransactionEntity>) {}
-                override suspend fun insertTransactionsReturningIds(transactions: List<TransactionEntity>): List<Long> = transactions.map { 0L }
                 override suspend fun insertTransaction(transaction: TransactionEntity) {}
-                override suspend fun insertTransactionReturningId(transaction: TransactionEntity): Long = 0L
                 override suspend fun updateTransaction(transaction: TransactionEntity) {}
                 override suspend fun deleteTransaction(transaction: TransactionEntity) {}
                 override suspend fun getTransactionById(id: Long): TransactionEntity? = null
@@ -105,9 +103,6 @@ class DataQualityAuditEngineTest {
                 override fun getAllPayments(): Flow<List<LoanPaymentEntity>> = emptyFlow()
                 override suspend fun getAllPaymentsList(): List<LoanPaymentEntity> = emptyList()
                 override suspend fun getPaymentByTransactionId(transactionId: Long): LoanPaymentEntity? = null
-                override suspend fun getPaymentByIdSync(id: Long): LoanPaymentEntity? = null
-                override suspend fun updateLinkedTransaction(paymentId: Long, transactionId: Long?) {}
-                override suspend fun clearLinksForTransactionId(transactionId: Long) {}
                 override suspend fun insertPayment(payment: LoanPaymentEntity): Long = 0L
                 override suspend fun insertPayments(payments: List<LoanPaymentEntity>) {}
                 override suspend fun updatePayment(payment: LoanPaymentEntity) {}
