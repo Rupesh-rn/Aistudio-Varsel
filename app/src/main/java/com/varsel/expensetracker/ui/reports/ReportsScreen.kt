@@ -113,6 +113,15 @@ fun ReportsScreen(
         onComparisonFlowSelected =
             viewModel::selectComparisonFlow,
 
+        onComparisonModeSelected =
+            viewModel::selectComparisonMode,
+
+        onComparisonSortSelected =
+            viewModel::selectComparisonSort,
+
+        onComparisonFilterSelected =
+            viewModel::selectComparisonFilter,
+
         onComparisonCategoryClick = { category ->
             viewModel.openComparisonCategoryDrillDown(category)
         },
@@ -240,6 +249,9 @@ private fun ReportsScreenContent(
     onTabSelected: (ReportsTab) -> Unit,
     onComparisonWindowSelected: (ComparisonWindow) -> Unit,
     onComparisonFlowSelected: (ReportsFlow) -> Unit,
+    onComparisonModeSelected: (ComparisonMode) -> Unit,
+    onComparisonSortSelected: (ComparisonSortOption) -> Unit,
+    onComparisonFilterSelected: (ComparisonFilterOption) -> Unit,
     onComparisonCategoryClick: (String) -> Unit,
     onFlowSelected: (ReportsFlow) -> Unit,
     onExpenseCategorySelected: (String?) -> Unit,
@@ -327,6 +339,9 @@ private fun ReportsScreenContent(
                                         onFlowSelected(flow)
                                     }
                                 },
+                                showNetOption = true,
+                                selectedComparisonMode = uiState.comparisonMode,
+                                onComparisonModeSelected = onComparisonModeSelected,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                             )
                             if (scrollState.value > 0) {
@@ -429,10 +444,16 @@ private fun ReportsScreenContent(
 
                             ReportsTab.COMPARE -> {
                                 CategoryComparisonView(
-                                    items = uiState.comparisonItems,
+                                    items = uiState.displayedComparisonItems,
                                     summary = uiState.comparisonSummary,
                                     selectedWindow = uiState.comparisonWindow,
-                                    onCategoryClick = onComparisonCategoryClick
+                                    onCategoryClick = onComparisonCategoryClick,
+                                    comparisonMode = uiState.comparisonMode,
+                                    selectedSort = uiState.comparisonSort,
+                                    onSortSelected = onComparisonSortSelected,
+                                    selectedFilter = uiState.comparisonFilter,
+                                    onFilterSelected = onComparisonFilterSelected,
+                                    totalCategoryCount = uiState.comparisonItems.size
                                 )
                             }
                         }

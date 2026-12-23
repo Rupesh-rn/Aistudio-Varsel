@@ -151,6 +151,21 @@ val customEndDate: LocalDate = LocalDate.now(),
     val comparisonFlow: ReportsFlow = ReportsFlow.EXPENSES,
 
     /**
+     * Selected metric mode for the comparison view (Expenses vs Income vs Net).
+     */
+    val comparisonMode: ComparisonMode = ComparisonMode.EXPENSES,
+
+    /**
+     * Active sorting option for category comparison cards.
+     */
+    val comparisonSort: ComparisonSortOption = ComparisonSortOption.HIGHEST,
+
+    /**
+     * Active status filter for category comparison cards.
+     */
+    val comparisonFilter: ComparisonFilterOption = ComparisonFilterOption.ALL,
+
+    /**
      * List of category comparison items with multi-month data and sparklines.
      */
     val comparisonItems: List<CategoryComparisonItem> = emptyList(),
@@ -160,6 +175,16 @@ val customEndDate: LocalDate = LocalDate.now(),
      */
     val comparisonSummary: ComparisonOverviewSummary? = null
 ) {
+
+    /**
+     * Category comparison items after applying the active Compare filter and sort order.
+     */
+    val displayedComparisonItems: List<CategoryComparisonItem>
+        get() = filterAndSortComparisonItems(
+            items = comparisonItems,
+            filter = comparisonFilter,
+            sort = comparisonSort
+        )
 
     /**
      * True when the report represents all accounts.

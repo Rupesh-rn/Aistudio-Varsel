@@ -1,13 +1,14 @@
 package com.varsel.expensetracker.ui.reports.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,16 +28,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.design.AppColors
 import com.varsel.expensetracker.ui.design.CategoryPalette
 import com.varsel.expensetracker.ui.reports.CategoryComparisonItem
+import com.varsel.expensetracker.ui.reports.ComparisonFormatters
 import com.varsel.expensetracker.ui.reports.ReportsFlow
 import com.varsel.expensetracker.ui.theme.isDark
-import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -51,21 +57,29 @@ fun CategoryComparisonCard(
         CategoryPalette.colorFor(item.category)
     }
 
-    val currencyFormatter = remember {
-        NumberFormat.getCurrencyInstance(Locale("en", "IN"))
-    }
-
     val monthShortFormatter = remember {
         DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
     }
 
-    val maxAmountInItem = remember(item.monthlyTotals) {
-        (item.monthlyTotals.maxOfOrNull { it.amount } ?: 1.0).coerceAtLeast(1.0)
+    val maxAmountInItem = remember(item.monthlyTotals, item.averageAmount) {
+        maxOf(
+            item.monthlyTotals.maxOfOrNull { it.amount } ?: 1.0,
+            item.averageAmount,
+            1.0
+        )
     }
 
     val isDark = MaterialTheme.colorScheme.isDark
-    val cardBg = if (isDark) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFFFFFFF)
-    val cardBorder = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
+    val colorScheme = MaterialTheme.colorScheme
+    val successAccent = if (isDark) Color(0xFF4ADE80) else AppColors.Success
+    val expenseAccent = if (isDark) Color(0xFFF87171) else AppColors.Expense
+
+    val baselineMonthLabel = remember(item.baselineMonth) {
+        item.baselineMonth.format(monthShortFormatter)
+    }
+    val targetMonthLabel = remember(item.targetMonth) {
+        item.targetMonth.format(monthShortFormatter)
+    }
 
     Surface(
         modifier = modifier
@@ -73,16 +87,15 @@ fun CategoryComparisonCard(
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        color = cardBg,
+        color = colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
-        shadowElevation = if (isDark) 0.dp else 2.dp,
-        border = BorderStroke(1.dp, cardBorder)
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header Row: Icon + Title + Transition Numbers
+            // Header Row: Icon + Category + Baseline→Target + Rupee/% Delta Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -99,136 +112,180 @@ fun CategoryComparisonCard(
                         text = item.category,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-
-                    // Month A -> Month B comparison values with explicit month labels
-                    val baselineMonthLabel = remember(item.baselineMonth) {
-                        item.baselineMonth.format(monthShortFormatter)
-                    }
-                    val targetMonthLabel = remember(item.targetMonth) {
-                        item.targetMonth.format(monthShortFormatter)
-                    }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "$baselineMonthLabel: ${currencyFormatter.format(item.baselineAmount)}",
+                            text = "$baselineMonthLabel ${ComparisonFormatters.formatCompactInr(item.baselineAmount)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                         Text(
                             text = "→",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )
                         Text(
-                            text = "$targetMonthLabel: ${currencyFormatter.format(item.targetAmount)}",
+                            text = "$targetMonthLabel ${ComparisonFormatters.formatCompactInr(item.targetAmount)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = colorScheme.onSurface,
+                            maxLines = 1
                         )
                     }
                 }
 
-                val baselineMonthLabel = remember(item.baselineMonth) {
-                    item.baselineMonth.format(monthShortFormatter)
-                }
+                Spacer(modifier = Modifier.width(8.dp))
 
-                // Delta Badge
                 DeltaBadge(
                     changeAmount = item.changeAmount,
                     percentageChange = item.percentageChange,
                     isNew = item.isNew,
                     isEliminated = item.isEliminated,
                     flow = item.flow,
-                    baselineMonthLabel = baselineMonthLabel,
-                    currencyFormatter = currencyFormatter
+                    successColor = successAccent,
+                    expenseColor = expenseAccent
                 )
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
 
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = "View category transactions",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(20.dp)
+                    tint = colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            // Sparkline Visualizer Row
+            // Consolidated Compact Monthly Bar Chart (with dashed average line)
             if (item.monthlyTotals.isNotEmpty()) {
+                val avgFraction = (item.averageAmount / maxAmountInItem).toFloat().coerceIn(0f, 1f)
+                val dashColor = colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                ) {
-                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        SparklineCanvas(
-                            points = item.sparklinePoints,
-                            lineColor = categoryColor,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-
-                // Micro Bar & Month Label Breakdown Row
-                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    shape = RoundedCornerShape(12.dp),
+                    color = colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
                 ) {
-                    item.monthlyTotals.forEachIndexed { index, monthTotal ->
-                        val isTargetMonth = index == item.monthlyTotals.size - 1
-                        val heightFraction = (monthTotal.amount / maxAmountInItem).toFloat().coerceIn(0.08f, 1f)
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = currencyFormatter.format(monthTotal.amount),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                fontWeight = if (isTargetMonth) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isTargetMonth) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-
-                            // Proportional Micro-bar
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.55f)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp)),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Surface(
-                                    modifier = Modifier.fillMaxSize(),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
-                                ) {}
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth(heightFraction)
-                                        .height(4.dp),
-                                    color = if (isTargetMonth) categoryColor else categoryColor.copy(alpha = 0.45f),
-                                    shape = RoundedCornerShape(2.dp)
-                                ) {}
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(78.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .drawBehind {
+                                if (item.averageAmount > 0.0) {
+                                    val topLabelSpace = 15.dp.toPx()
+                                    val bottomLabelSpace = 17.dp.toPx()
+                                    val barHeight = (size.height - topLabelSpace - bottomLabelSpace).coerceAtLeast(1f)
+                                    val y = topLabelSpace + barHeight * (1f - avgFraction)
+                                    drawLine(
+                                        color = dashColor,
+                                        start = Offset(0f, y),
+                                        end = Offset(size.width, y),
+                                        strokeWidth = 1.dp.toPx(),
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                                    )
+                                }
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        item.monthlyTotals.forEachIndexed { index, monthTotal ->
+                            val isTargetMonth = index == item.monthlyTotals.lastIndex
+                            val heightFraction = if (monthTotal.amount <= 0.0) {
+                                0.04f
+                            } else {
+                                (monthTotal.amount / maxAmountInItem).toFloat().coerceIn(0.08f, 1f)
                             }
 
-                            Text(
-                                text = monthTotal.month.format(monthShortFormatter),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                fontWeight = if (isTargetMonth) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isTargetMonth) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                Text(
+                                    text = ComparisonFormatters.formatCompactInr(monthTotal.amount),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    fontWeight = if (isTargetMonth) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isTargetMonth) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip
+                                )
+
+                                Spacer(modifier = Modifier.height(3.dp))
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentAlignment = Alignment.BottomCenter
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.54f)
+                                            .fillMaxHeight(heightFraction)
+                                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                            .background(
+                                                if (isTargetMonth) categoryColor else categoryColor.copy(alpha = 0.42f)
+                                            )
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(3.dp))
+
+                                Text(
+                                    text = monthTotal.month.format(monthShortFormatter),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                    fontWeight = if (isTargetMonth) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isTargetMonth) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
+                }
+            }
+
+            // Surfaced Hidden Stats: Avg / Low / Peak + vs. avg %
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Avg ${ComparisonFormatters.formatCompactInr(item.averageAmount)} · Low ${ComparisonFormatters.formatCompactInr(item.lowestAmount)} · Peak ${ComparisonFormatters.formatCompactInr(item.peakAmount)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (item.averageAmount > 0.005) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val avgGood = if (item.flow == ReportsFlow.EXPENSES) {
+                        item.changeFromAverageAmount <= 0.005
+                    } else {
+                        item.changeFromAverageAmount >= -0.005
+                    }
+                    val avgColor = if (avgGood) successAccent else expenseAccent
+                    val prefix = if (item.percentageFromAverage > 0) "+" else ""
+                    Text(
+                        text = "vs. avg $prefix${String.format(Locale.ENGLISH, "%.0f", item.percentageFromAverage)}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = avgColor,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -242,89 +299,63 @@ private fun DeltaBadge(
     isNew: Boolean,
     isEliminated: Boolean,
     flow: ReportsFlow,
-    baselineMonthLabel: String,
-    currencyFormatter: NumberFormat
+    successColor: Color,
+    expenseColor: Color
 ) {
-    val (badgeColor, textColor, text, icon) = when {
+    val colorScheme = MaterialTheme.colorScheme
+    val amountText = ComparisonFormatters.formatSignedCompactInr(changeAmount)
+    val pctText = "${if (percentageChange > 0) "+" else ""}${String.format(Locale.ENGLISH, "%.0f", percentageChange)}%"
+
+    val (badgeColor, textColor, primaryText, secondaryText, icon) = when {
         isNew -> {
-            Quadruple(
-                MaterialTheme.colorScheme.primaryContainer,
-                MaterialTheme.colorScheme.onPrimaryContainer,
-                "New",
-                null
+            BadgeVisual(
+                bg = colorScheme.primaryContainer,
+                fg = colorScheme.onPrimaryContainer,
+                primary = "New",
+                secondary = amountText,
+                icon = null
             )
         }
         isEliminated -> {
-            Quadruple(
-                AppColors.Success.copy(alpha = 0.15f),
-                AppColors.Success,
-                "vs. $baselineMonthLabel -100%",
-                Icons.AutoMirrored.Filled.TrendingDown
+            val good = flow == ReportsFlow.EXPENSES
+            val fg = if (good) successColor else expenseColor
+            BadgeVisual(
+                bg = fg.copy(alpha = 0.14f),
+                fg = fg,
+                primary = "Stopped",
+                secondary = amountText,
+                icon = Icons.AutoMirrored.Filled.TrendingDown
             )
         }
-        flow == ReportsFlow.EXPENSES -> {
-            if (changeAmount < 0) {
-                // Spending decreased -> Good (Success)
-                Quadruple(
-                    AppColors.Success.copy(alpha = 0.15f),
-                    AppColors.Success,
-                    "vs. $baselineMonthLabel -${String.format(Locale.ENGLISH, "%.1f", abs(percentageChange))}%",
-                    Icons.AutoMirrored.Filled.TrendingDown
-                )
-            } else if (changeAmount > 0) {
-                // Spending increased -> Warning/Expense
-                Quadruple(
-                    AppColors.Expense.copy(alpha = 0.12f),
-                    AppColors.Expense,
-                    "vs. $baselineMonthLabel +${String.format(Locale.ENGLISH, "%.1f", percentageChange)}%",
-                    Icons.AutoMirrored.Filled.TrendingUp
-                )
-            } else {
-                // No change
-                Quadruple(
-                    MaterialTheme.colorScheme.surfaceVariant,
-                    MaterialTheme.colorScheme.onSurfaceVariant,
-                    "vs. $baselineMonthLabel 0%",
-                    null
-                )
-            }
+        abs(changeAmount) < 0.005 -> {
+            BadgeVisual(
+                bg = colorScheme.surfaceContainerHigh,
+                fg = colorScheme.onSurfaceVariant,
+                primary = "₹0",
+                secondary = "0%",
+                icon = null
+            )
         }
         else -> {
-            // Income
-            if (changeAmount > 0) {
-                // Income increased -> Good (Success)
-                Quadruple(
-                    AppColors.Success.copy(alpha = 0.15f),
-                    AppColors.Success,
-                    "vs. $baselineMonthLabel +${String.format(Locale.ENGLISH, "%.1f", percentageChange)}%",
-                    Icons.AutoMirrored.Filled.TrendingUp
-                )
-            } else if (changeAmount < 0) {
-                // Income decreased -> Warning
-                Quadruple(
-                    AppColors.Expense.copy(alpha = 0.12f),
-                    AppColors.Expense,
-                    "vs. $baselineMonthLabel -${String.format(Locale.ENGLISH, "%.1f", abs(percentageChange))}%",
-                    Icons.AutoMirrored.Filled.TrendingDown
-                )
-            } else {
-                Quadruple(
-                    MaterialTheme.colorScheme.surfaceVariant,
-                    MaterialTheme.colorScheme.onSurfaceVariant,
-                    "vs. $baselineMonthLabel 0%",
-                    null
-                )
-            }
+            val isIncrease = changeAmount > 0
+            val isGood = if (flow == ReportsFlow.EXPENSES) !isIncrease else isIncrease
+            val fg = if (isGood) successColor else expenseColor
+            BadgeVisual(
+                bg = fg.copy(alpha = 0.14f),
+                fg = fg,
+                primary = amountText,
+                secondary = pctText,
+                icon = if (isIncrease) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown
+            )
         }
     }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = badgeColor,
-        tonalElevation = 0.dp
+        shape = RoundedCornerShape(10.dp),
+        color = badgeColor
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
@@ -336,19 +367,29 @@ private fun DeltaBadge(
                     modifier = Modifier.size(13.dp)
                 )
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = textColor
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = primaryText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    maxLines = 1
+                )
+                Text(
+                    text = secondaryText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = textColor.copy(alpha = 0.88f),
+                    maxLines = 1
+                )
+            }
         }
     }
 }
 
-private data class Quadruple<A, B, C, D>(
-    val first: A,
-    val second: B,
-    val third: C,
-    val fourth: D
+private data class BadgeVisual(
+    val bg: Color,
+    val fg: Color,
+    val primary: String,
+    val secondary: String,
+    val icon: ImageVector?
 )
