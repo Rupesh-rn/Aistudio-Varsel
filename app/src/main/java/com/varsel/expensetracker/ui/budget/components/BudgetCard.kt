@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -85,7 +86,39 @@ fun BudgetCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        if (budgetUiModel.isTargeted) {
+                        if (budgetUiModel.isGoal) {
+                            val modeLabel = if (budgetUiModel.isCumulativeGoal) {
+                                if (budgetUiModel.targetDateFormatted != null) "Goal • Due ${budgetUiModel.targetDateFormatted}" else "Goal • Cumulative"
+                            } else {
+                                "Goal • ${budgetUiModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = accentColor.copy(alpha = 0.14f),
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Savings,
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = modeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        } else if (budgetUiModel.isTargeted) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = accentColor.copy(alpha = 0.14f),
@@ -125,10 +158,13 @@ fun BudgetCard(
 
                         Spacer(modifier = Modifier.height(3.dp))
 
-                        val leftOrOverText = if (budgetUiModel.isOverBudget) {
-                            "${BudgetCalculator.formatCurrency(budgetUiModel.overBudgetAmount, round = true)} over of ${BudgetCalculator.formatCurrency(budgetUiModel.budget.amount, round = true)}"
-                        } else {
-                            "${BudgetCalculator.formatCurrency(budgetUiModel.amountLeft, round = true)} left of ${BudgetCalculator.formatCurrency(budgetUiModel.budget.amount, round = true)}"
+                        val leftOrOverText = when {
+                            budgetUiModel.isGoal ->
+                                "${BudgetCalculator.formatCurrency(budgetUiModel.amountSpent, round = true)} allocated of ${BudgetCalculator.formatCurrency(budgetUiModel.budget.amount, round = true)}"
+                            budgetUiModel.isOverBudget ->
+                                "${BudgetCalculator.formatCurrency(budgetUiModel.overBudgetAmount, round = true)} over of ${BudgetCalculator.formatCurrency(budgetUiModel.budget.amount, round = true)}"
+                            else ->
+                                "${BudgetCalculator.formatCurrency(budgetUiModel.amountLeft, round = true)} left of ${BudgetCalculator.formatCurrency(budgetUiModel.budget.amount, round = true)}"
                         }
 
                         Text(

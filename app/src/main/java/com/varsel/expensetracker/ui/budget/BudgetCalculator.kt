@@ -4,7 +4,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import com.varsel.expensetracker.category.CategoryIconCatalog
 import com.varsel.expensetracker.data.local.entity.BudgetEntity
+import com.varsel.expensetracker.data.local.entity.GoalAllocationEntity
 import com.varsel.expensetracker.domain.model.Transaction
+import com.varsel.expensetracker.domain.model.TransactionRole
 import com.varsel.expensetracker.domain.model.TransactionType
 import com.varsel.expensetracker.ui.budget.model.BudgetAdjustmentPlan
 import com.varsel.expensetracker.ui.budget.model.BudgetGroupUiModel
@@ -14,6 +16,8 @@ import com.varsel.expensetracker.ui.budget.model.BudgetPastPeriodUiModel
 import com.varsel.expensetracker.ui.budget.model.BudgetTrendPoint
 import com.varsel.expensetracker.ui.budget.model.BudgetUiModel
 import com.varsel.expensetracker.ui.budget.model.DailySpendingPoint
+import com.varsel.expensetracker.ui.budget.model.GoalContributionUiModel
+import com.varsel.expensetracker.ui.budget.model.GoalTransactionAllocationSummary
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -43,6 +47,86 @@ object BudgetCalculator {
 
     fun isTargeted(budget: BudgetEntity): Boolean {
         return parseMatchKeywords(budget.matchKeywords).isNotEmpty()
+    }
+
+    fun isGoal(budget: BudgetEntity): Boolean {
+        return budget.budgetType.equals("SAVINGS", ignoreCase = true)
+    }
+
+    fun isCumulativeGoal(budget: BudgetEntity): Boolean {
+        return isGoal(budget) && !budget.goalTrackingMode.equals("REPEATING", ignoreCase = true)
+    }
+
+    fun isGoalEligibleTransaction(tx: Transaction): Boolean {
+        return tx.type == TransactionType.INCOME ||
+            tx.type == TransactionType.CREDIT ||
+            tx.role == TransactionRole.TRANSFER_IN ||
+            tx.role == TransactionRole.TRANSFER_OUT
+    }
+
+    fun findPairedTransferLeg(
+        transaction: Transaction,
+        allTransactions: List<Transaction>
+    ): Transaction? {
+        val linkId = transaction.transferLinkId?.takeIf { it.isNotBlank() } ?: return null
+        return allTransactions.firstOrNull { other ->
+            other.id != transaction.id && other.transferLinkId == linkId
+        }
+    }
+
+    fun computeGoalAllocationSummary(
+        transaction: Transaction,
+        allTransactions: List<Transaction>,
+        allAllocations: List<GoalAllocationEntity>
+    ): GoalTransactionAllocationSummary {
+        val totalAmount = kotlin.math.abs(transaction.amount)
+        val allocatedHere = allAllocations
+            .filter { it.transactionId == transaction.id }
+            .sumOf { it.allocatedAmount }
+        val pairedLeg = findPairedTransferLeg(transaction, allTransactions)
+        val allocatedOnPaired = if (pairedLeg != null) {
+            allAllocations
+                .filter { it.transactionId == pairedLeg.id }
+                .sumOf { it.allocatedAmount }
+        } else {
+            0.0
+        }
+        val remaining = (totalAmount - allocatedHere - allocatedOnPaired).coerceAtLeast(0.0)
+        return GoalTransactionAllocationSummary(
+            totalTransactionAmount = totalAmount,
+            allocatedOnThisTransaction = allocatedHere,
+            allocatedOnPairedTransferLeg = allocatedOnPaired,
+            pairedTransferTransaction = pairedLeg,
+            remainingAvailable = remaining
+        )
+    }
+
+    fun validateGoalAllocationAmount(
+        transaction: Transaction,
+        goalId: Long,
+        requestedAmount: Double,
+        allTransactions: List<Transaction>,
+        allAllocations: List<GoalAllocationEntity>
+    ): String? {
+        if (!isGoalEligibleTransaction(transaction)) {
+            return "Only Income, Transfer Out, or Transfer In transactions can fund Goals."
+        }
+        if (requestedAmount <= 0.0 || requestedAmount.isNaN()) {
+            return "Enter an allocation amount greater than zero."
+        }
+        val summary = computeGoalAllocationSummary(transaction, allTransactions, allAllocations)
+        val existingForThisGoal = allAllocations
+            .firstOrNull { it.transactionId == transaction.id && it.goalId == goalId }
+            ?.allocatedAmount ?: 0.0
+        val maxAllowedForThisGoal = summary.remainingAvailable + existingForThisGoal
+        if (requestedAmount > maxAllowedForThisGoal + 0.01) {
+            return if (summary.hasPairedTransferAllocations) {
+                "Exceeds remaining ${formatCurrency(maxAllowedForThisGoal)} (paired transfer leg already allocates ${formatCurrency(summary.allocatedOnPairedTransferLeg)})."
+            } else {
+                "Cannot exceed remaining unallocated amount (${formatCurrency(maxAllowedForThisGoal)})."
+            }
+        }
+        return null
     }
 
     private fun isAllCategoriesName(categoryName: String): Boolean {
@@ -260,11 +344,20 @@ object BudgetCalculator {
     }
 
     fun computeTopLevelTotals(budgets: List<BudgetUiModel>): Triple<Double, Double, Double> {
-        val topLevel = groupBudgets(budgets).map { it.parent }
+        val expenseOnly = budgets.filter { !it.isGoal }
+        val topLevel = groupBudgets(expenseOnly).map { it.parent }
         val totalLimit = topLevel.sumOf { it.budget.amount }
         val totalSpent = topLevel.sumOf { it.amountSpent }
         val totalLeft = (totalLimit - totalSpent).coerceAtLeast(0.0)
         return Triple(totalLimit, totalSpent, totalLeft)
+    }
+
+    fun computeGoalTotals(goals: List<BudgetUiModel>): Triple<Double, Double, Double> {
+        val goalOnly = goals.filter { it.isGoal }
+        val totalTarget = goalOnly.sumOf { it.budget.amount }
+        val totalAllocated = goalOnly.sumOf { it.amountSpent }
+        val totalRemaining = (totalTarget - totalAllocated).coerceAtLeast(0.0)
+        return Triple(totalTarget, totalAllocated, totalRemaining)
     }
 
     data class PeriodBounds(
@@ -407,7 +500,8 @@ object BudgetCalculator {
     fun computeBudgetUiModel(
         budget: BudgetEntity,
         transactions: List<Transaction>,
-        referenceTime: Long = System.currentTimeMillis()
+        referenceTime: Long = System.currentTimeMillis(),
+        goalAllocations: List<GoalAllocationEntity> = emptyList()
     ): BudgetUiModel {
         val bounds = calculatePeriodBounds(
             period = budget.period,
@@ -415,28 +509,52 @@ object BudgetCalculator {
             referenceTime = referenceTime
         )
 
-        // Filter contributing transactions
-        val isSavings = budget.budgetType.equals("SAVINGS", ignoreCase = true)
+        val isGoal = isGoal(budget)
+        val isCumulative = isCumulativeGoal(budget)
         val isAllCategories = isAllCategoriesName(budget.categoryName)
         val keywords = parseMatchKeywords(budget.matchKeywords)
-        val isTargeted = keywords.isNotEmpty()
+        val isTargeted = !isGoal && keywords.isNotEmpty()
 
-        val contributingTransactions = transactions.filter { tx ->
-            val matchesType = if (isSavings) {
-                tx.type == TransactionType.INCOME || tx.category.contains("Saving", ignoreCase = true) || tx.category.contains("Investment", ignoreCase = true)
-            } else {
-                tx.type == TransactionType.EXPENSE
-            }
-            matchesType &&
+        val txById = if (isGoal) transactions.associateBy { it.id } else emptyMap()
+        val goalContributions: List<GoalContributionUiModel>
+        val contributingTransactions: List<Transaction>
+        val amountSpent: Double
+
+        if (isGoal) {
+            goalContributions = goalAllocations
+                .filter { it.goalId == budget.id }
+                .mapNotNull { alloc ->
+                    val tx = txById[alloc.transactionId] ?: return@mapNotNull null
+                    if (!isGoalEligibleTransaction(tx)) return@mapNotNull null
+                    if (!isCumulative && tx.dateTimestamp !in bounds.startMillis..bounds.endMillis) {
+                        return@mapNotNull null
+                    }
+                    GoalContributionUiModel(
+                        allocationId = alloc.id,
+                        goalId = alloc.goalId,
+                        transaction = tx,
+                        allocatedAmount = alloc.allocatedAmount,
+                        createdAt = alloc.createdAt
+                    )
+                }
+                .sortedByDescending { it.transaction.dateTimestamp }
+
+            contributingTransactions = goalContributions.map { it.transaction }
+            amountSpent = goalContributions.sumOf { it.allocatedAmount }
+        } else {
+            goalContributions = emptyList()
+            contributingTransactions = transactions.filter { tx ->
+                tx.type == TransactionType.EXPENSE &&
                     !tx.isTransfer &&
                     tx.dateTimestamp in bounds.startMillis..bounds.endMillis &&
                     (isAllCategories || tx.category.equals(budget.categoryName, ignoreCase = true)) &&
                     matchesTransactionText(tx.description, tx.rawDescription, keywords, tx.notes)
-        }.sortedByDescending { it.dateTimestamp }
+            }.sortedByDescending { it.dateTimestamp }
+            amountSpent = contributingTransactions.sumOf { it.amount }
+        }
 
-        val amountSpent = contributingTransactions.sumOf { it.amount }
         val amountLeft = (budget.amount - amountSpent).coerceAtLeast(0.0)
-        val isOverBudget = if (isSavings) false else (amountSpent > budget.amount)
+        val isOverBudget = if (isGoal) false else (amountSpent > budget.amount)
         val overBudgetAmount = if (isOverBudget) amountSpent - budget.amount else 0.0
 
         val percentSpent = if (budget.amount > 0) {
@@ -447,21 +565,55 @@ object BudgetCalculator {
             (amountSpent / budget.amount).toFloat()
         } else 0f
 
-        val todayRatio = if (bounds.totalDays > 0) {
+        val targetDateMillis = budget.targetDateMillis
+        val targetDateFormatted = if (isGoal && isCumulative && targetDateMillis != null) {
+            SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(targetDateMillis)
+        } else null
+
+        val daysUntilTarget = if (isGoal && isCumulative && targetDateMillis != null) {
+            val diffMillis = targetDateMillis - referenceTime
+            ceil(diffMillis.toDouble() / TimeUnit.DAYS.toMillis(1).toDouble()).toInt().coerceAtLeast(0)
+        } else null
+
+        val todayRatio = if (isGoal && isCumulative) {
+            if (targetDateMillis != null && targetDateMillis > budget.createdAt) {
+                val totalSpan = (targetDateMillis - budget.createdAt).toFloat().coerceAtLeast(1f)
+                ((referenceTime - budget.createdAt).toFloat() / totalSpan).coerceIn(0f, 1f)
+            } else 0f
+        } else if (bounds.totalDays > 0) {
             (bounds.daysPassed.toFloat() / bounds.totalDays.toFloat()).coerceIn(0f, 1f)
         } else 0f
 
-        val dailyAllowance = if (bounds.daysRemaining > 0) {
-            amountLeft / bounds.daysRemaining
+        val effectiveDaysRemaining = if (isGoal && isCumulative) {
+            daysUntilTarget ?: 0
+        } else {
+            bounds.daysRemaining
+        }
+
+        val dailyAllowance = if (effectiveDaysRemaining > 0) {
+            amountLeft / effectiveDaysRemaining
         } else 0.0
 
         val targetDailyAllowance = if (bounds.totalDays > 0) {
             budget.amount / bounds.totalDays
         } else 0.0
 
-        val dailyAllowanceText = if (isSavings) {
+        val dailyAllowanceText = if (isGoal) {
             when {
-                amountSpent >= budget.amount -> "Savings goal reached! 🎉"
+                amountSpent >= budget.amount -> "Goal reached! 🎉"
+                isCumulative && targetDateMillis == null -> {
+                    if (amountSpent <= 0.0) "Allocate Income or Transfers to start"
+                    else "${formatCurrency(amountLeft, round = true)} left to reach target"
+                }
+                isCumulative && daysUntilTarget != null && daysUntilTarget == 0 -> "Target date is today"
+                isCumulative && daysUntilTarget != null -> {
+                    if (daysUntilTarget >= 60) {
+                        val monthsLeft = (daysUntilTarget / 30.0).coerceAtLeast(1.0)
+                        "Save ${formatCurrency(amountLeft / monthsLeft, round = true)}/mo by $targetDateFormatted"
+                    } else {
+                        "Save ${formatCurrency(dailyAllowance, round = true)}/day for $daysUntilTarget more days"
+                    }
+                }
                 bounds.daysRemaining == 0 -> "Last day of period"
                 else -> "Save ${formatCurrency(dailyAllowance, round = true)}/day for ${bounds.daysRemaining} more days"
             }
@@ -473,13 +625,21 @@ object BudgetCalculator {
             }
         }
 
-        // Daily spending points for trend
+        // Daily spending / allocation points for trend
         val dailyMap = mutableMapOf<Int, Double>()
         val cal = Calendar.getInstance()
-        contributingTransactions.forEach { tx ->
-            cal.timeInMillis = tx.dateTimestamp
-            val day = cal.get(Calendar.DAY_OF_MONTH)
-            dailyMap[day] = (dailyMap[day] ?: 0.0) + tx.amount
+        if (isGoal) {
+            goalContributions.forEach { contrib ->
+                cal.timeInMillis = contrib.transaction.dateTimestamp
+                val day = cal.get(Calendar.DAY_OF_MONTH)
+                dailyMap[day] = (dailyMap[day] ?: 0.0) + contrib.allocatedAmount
+            }
+        } else {
+            contributingTransactions.forEach { tx ->
+                cal.timeInMillis = tx.dateTimestamp
+                val day = cal.get(Calendar.DAY_OF_MONTH)
+                dailyMap[day] = (dailyMap[day] ?: 0.0) + tx.amount
+            }
         }
 
         val dailyPoints = (1..bounds.daysPassed).map { day ->
@@ -497,19 +657,25 @@ object BudgetCalculator {
             ?: CategoryIconCatalog.getCategory(budget.categoryName)?.colorHex
             ?: "#3F51B5"
 
+        val displayPeriodLabel = if (isGoal && isCumulative) {
+            if (targetDateFormatted != null) "Cumulative • Due $targetDateFormatted" else "Cumulative Goal"
+        } else {
+            "${bounds.startFormatted} - ${bounds.endFormatted}"
+        }
+
         return BudgetUiModel(
             budget = budget,
             amountSpent = amountSpent,
             amountLeft = amountLeft,
             percentSpent = percentSpent,
             spentRatio = spentRatio,
-            periodLabel = "${bounds.startFormatted} - ${bounds.endFormatted}",
+            periodLabel = displayPeriodLabel,
             periodStartFormatted = bounds.startFormatted,
-            periodEndFormatted = bounds.endFormatted,
+            periodEndFormatted = if (isGoal && isCumulative) (targetDateFormatted ?: "Ongoing") else bounds.endFormatted,
             periodStartFull = bounds.startFull,
-            periodEndFull = bounds.endFull,
+            periodEndFull = if (isGoal && isCumulative) (targetDateFormatted ?: "No deadline") else bounds.endFull,
             todayRatio = todayRatio,
-            daysRemaining = bounds.daysRemaining,
+            daysRemaining = effectiveDaysRemaining,
             totalDaysInPeriod = bounds.totalDays,
             dailyAllowance = dailyAllowance,
             dailyAllowanceText = dailyAllowanceText,
@@ -521,7 +687,11 @@ object BudgetCalculator {
             dailySpending = dailyPoints,
             targetDailyAllowance = targetDailyAllowance,
             keywords = keywords,
-            isTargeted = isTargeted
+            isTargeted = isTargeted,
+            isGoal = isGoal,
+            isCumulativeGoal = isCumulative,
+            targetDateFormatted = targetDateFormatted,
+            goalContributions = goalContributions
         )
     }
 
@@ -529,26 +699,33 @@ object BudgetCalculator {
         budget: BudgetEntity,
         transactions: List<Transaction>,
         referenceTime: Long = System.currentTimeMillis(),
-        monthsCount: Int = 12
+        monthsCount: Int = 12,
+        goalAllocations: List<GoalAllocationEntity> = emptyList()
     ): BudgetHistoryUiModel {
-        val isSavings = budget.budgetType.equals("SAVINGS", ignoreCase = true)
+        val isGoal = isGoal(budget)
         val isAllCategories = isAllCategoriesName(budget.categoryName)
         val keywords = parseMatchKeywords(budget.matchKeywords)
-        val isTargeted = keywords.isNotEmpty()
+        val isTargeted = !isGoal && keywords.isNotEmpty()
 
-        val allCategoryExpenses = transactions.filter { tx ->
-            val matchesType = if (isSavings) {
-                tx.type == TransactionType.INCOME || tx.category.contains("Saving", ignoreCase = true) || tx.category.contains("Investment", ignoreCase = true)
-            } else {
-                tx.type == TransactionType.EXPENSE
-            }
-            matchesType &&
+        val txById = if (isGoal) transactions.associateBy { it.id } else emptyMap()
+        val timedAmounts: List<Pair<Long, Double>> = if (isGoal) {
+            goalAllocations
+                .filter { it.goalId == budget.id }
+                .mapNotNull { alloc ->
+                    val tx = txById[alloc.transactionId] ?: return@mapNotNull null
+                    if (!isGoalEligibleTransaction(tx)) return@mapNotNull null
+                    tx.dateTimestamp to alloc.allocatedAmount
+                }
+        } else {
+            transactions.filter { tx ->
+                tx.type == TransactionType.EXPENSE &&
                     !tx.isTransfer &&
                     (isAllCategories || tx.category.equals(budget.categoryName, ignoreCase = true)) &&
                     matchesTransactionText(tx.description, tx.rawDescription, keywords, tx.notes)
+            }.map { it.dateTimestamp to it.amount }
         }
 
-        val totalAllTimeSpent = allCategoryExpenses.sumOf { it.amount }
+        val totalAllTimeSpent = timedAmounts.sumOf { it.second }
 
         // Compute past monthly periods
         val pastPeriods = mutableListOf<BudgetPastPeriodUiModel>()
@@ -574,14 +751,13 @@ object BudgetCalculator {
                 referenceTime = ref
             )
 
-            val monthExpenses = allCategoryExpenses.filter {
-                it.dateTimestamp in bounds.startMillis..bounds.endMillis
-            }
-            val spent = monthExpenses.sumOf { it.amount }
+            val spent = timedAmounts
+                .filter { it.first in bounds.startMillis..bounds.endMillis }
+                .sumOf { it.second }
             val left = (budget.amount - spent).coerceAtLeast(0.0)
             val percent = if (budget.amount > 0) ((spent / budget.amount) * 100).toInt() else 0
             val ratio = if (budget.amount > 0) (spent / budget.amount).toFloat() else 0f
-            val isOver = spent > budget.amount
+            val isOver = if (isGoal) false else spent > budget.amount
 
             val title = if (i == 0) "Current Period" else fullMonthFormat.format(bounds.startMillis)
             val range = "${rangeFormat.format(bounds.startMillis)} - ${rangeFormat.format(bounds.endMillis)}"
@@ -630,7 +806,8 @@ object BudgetCalculator {
             categoryIcon = categoryIcon,
             categoryColorHex = categoryColorHex,
             keywords = keywords,
-            isTargeted = isTargeted
+            isTargeted = isTargeted,
+            isGoal = isGoal
         )
     }
 }

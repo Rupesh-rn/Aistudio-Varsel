@@ -496,7 +496,7 @@ fun DashboardGoalsWidget(
 
     if (showSelectionDialog) {
         HomeWidgetItemsSelectionDialog(
-            title = "Savings Goals on Home",
+            title = "Goals on Home",
             items = allGoals,
             currentSelection = currentSelection,
             onSave = { onSelectGoals(it) },
@@ -546,7 +546,7 @@ fun DashboardGoalsWidget(
                         }
                     }
                     Text(
-                        text = "Savings Goals",
+                        text = "Goals",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -597,7 +597,7 @@ fun DashboardGoalsWidget(
 
             if (allGoals.isEmpty()) {
                 Text(
-                    text = "No savings goals created yet. Set savings targets to track your milestones.",
+                    text = "No goals yet. Create a goal and allocate Income or Transfers to track your milestones.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -608,7 +608,7 @@ fun DashboardGoalsWidget(
                 ) {
                     Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Create Savings Goal")
+                    Text("Create Goal")
                 }
             } else {
                 visibleGoals.forEachIndexed { index, goal ->

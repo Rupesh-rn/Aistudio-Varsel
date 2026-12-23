@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.varsel.expensetracker.category.CategoryMetadata
 import com.varsel.expensetracker.data.local.dao.CategoryDao
+import com.varsel.expensetracker.data.local.entity.BudgetEntity
 import com.varsel.expensetracker.data.local.entity.FinancialEventAllocationEntity
+import com.varsel.expensetracker.data.local.entity.GoalAllocationEntity
 import com.varsel.expensetracker.data.repository.CustomRuleRepository
 import com.varsel.expensetracker.data.repository.FinancialEventAllocationRepository
 import com.varsel.expensetracker.domain.model.FinancialEventAllocationResult
@@ -12,10 +14,13 @@ import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.model.TransactionLinkGroup
 import com.varsel.expensetracker.domain.model.TransactionRole
 import com.varsel.expensetracker.domain.model.TransactionType
+import com.varsel.expensetracker.domain.repository.BudgetRepository
+import com.varsel.expensetracker.domain.repository.GoalAllocationRepository
 import com.varsel.expensetracker.domain.repository.TransactionLinkGroupRepository
 import com.varsel.expensetracker.domain.repository.TransactionRepository
 import com.varsel.expensetracker.domain.repository.TransferLinkResult
 import com.varsel.expensetracker.domain.usecase.CreateFinancialEventAllocationUseCase
+import com.varsel.expensetracker.ui.budget.BudgetCalculator
 import com.varsel.expensetracker.util.AppError
 import com.varsel.expensetracker.util.SafeErrorHandler
 import com.varsel.expensetracker.util.SafeLog
@@ -45,7 +50,9 @@ class TransactionDetailViewModel @Inject constructor(
     private val transactionLinkGroupRepository: TransactionLinkGroupRepository,
     private val categoryDao: CategoryDao,
     private val financialEventAllocationRepository: FinancialEventAllocationRepository,
-    private val createFinancialEventAllocationUseCase: CreateFinancialEventAllocationUseCase
+    private val createFinancialEventAllocationUseCase: CreateFinancialEventAllocationUseCase,
+    private val budgetRepository: BudgetRepository,
+    private val goalAllocationRepository: GoalAllocationRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<TransactionDetailUiState>(
@@ -142,12 +149,18 @@ class TransactionDetailViewModel @Inject constructor(
 
     private fun observeTransactions(transactionId: Long) {
         transactionObservationJob = viewModelScope.launch {
+            val goalFlow = combine(
+                budgetRepository.getAllBudgets(),
+                goalAllocationRepository.getAllAllocations()
+            ) { budgets, goalAllocs -> budgets to goalAllocs }
+
             combine(
                 transactionRepository.getAllTransactions(),
                 transactionLinkGroupRepository.getAllGroups(),
                 financialEventAllocationRepository.observeAllAllocations(),
-                categoryDao.getAllCategories()
-            ) { allTransactions, allGroups, allAllocations, dbCategories ->
+                categoryDao.getAllCategories(),
+                goalFlow
+            ) { allTransactions, allGroups, allAllocations, dbCategories, (allBudgets, allGoalAllocations) ->
                 val currentTx = allTransactions.firstOrNull { it.id == transactionId }
                 val isIncome = currentTx?.let { it.type == TransactionType.INCOME || it.type == TransactionType.CREDIT } ?: false
                 val staticCategoryNames = CategoryMetadata.categoriesFor(isIncome).map { it.id }
@@ -155,27 +168,45 @@ class TransactionDetailViewModel @Inject constructor(
                     .filter { it.type == "BOTH" || (isIncome && it.type == "INCOME") || (!isIncome && it.type == "EXPENSE") }
                     .map { it.name }
                 val categoryNames = (filteredDbCategories + staticCategoryNames).distinct()
-                Quad(allTransactions, allGroups, allAllocations, categoryNames)
-            }.collectLatest { (allTransactions, allGroups, allAllocations, categoryNames) ->
-                updateTransactionDetailState(
-                    transactionId = transactionId,
+                ObservedDetailPayload(
                     allTransactions = allTransactions,
                     allGroups = allGroups,
                     allAllocations = allAllocations,
-                    categoryNames = categoryNames
+                    categoryNames = categoryNames,
+                    allBudgets = allBudgets,
+                    allGoalAllocations = allGoalAllocations
+                )
+            }.collectLatest { payload ->
+                updateTransactionDetailState(
+                    transactionId = transactionId,
+                    allTransactions = payload.allTransactions,
+                    allGroups = payload.allGroups,
+                    allAllocations = payload.allAllocations,
+                    categoryNames = payload.categoryNames,
+                    allBudgets = payload.allBudgets,
+                    allGoalAllocations = payload.allGoalAllocations
                 )
             }
         }
     }
 
-    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+    private data class ObservedDetailPayload(
+        val allTransactions: List<Transaction>,
+        val allGroups: List<TransactionLinkGroup>,
+        val allAllocations: List<FinancialEventAllocationEntity>,
+        val categoryNames: List<String>,
+        val allBudgets: List<BudgetEntity>,
+        val allGoalAllocations: List<GoalAllocationEntity>
+    )
 
     private suspend fun updateTransactionDetailState(
         transactionId: Long,
         allTransactions: List<Transaction>,
         allGroups: List<TransactionLinkGroup>,
         allAllocations: List<FinancialEventAllocationEntity>,
-        categoryNames: List<String>
+        categoryNames: List<String>,
+        allBudgets: List<BudgetEntity>,
+        allGoalAllocations: List<GoalAllocationEntity>
     ) {
         val currentState = _uiState.value as? TransactionDetailUiState.Loaded ?: return
 
@@ -274,6 +305,36 @@ class TransactionDetailViewModel @Inject constructor(
             emptyList()
         }
 
+        //--------------------------------------------------
+        // Goal Allocations (Manual, Full/Partial, Multi-Goal Split)
+        //--------------------------------------------------
+
+        val effectiveTxForEligibility = currentTransaction.copy(role = currentState.selectedRole)
+        val isGoalEligible = BudgetCalculator.isGoalEligibleTransaction(effectiveTxForEligibility)
+        val allGoals = allBudgets.filter { BudgetCalculator.isGoal(it) }
+        val goalById = allGoals.associateBy { it.id }
+        val goalAllocUiModels = allGoalAllocations
+            .filter { it.transactionId == transactionId }
+            .mapNotNull { alloc ->
+                val goal = goalById[alloc.goalId] ?: return@mapNotNull null
+                TransactionGoalAllocationUiModel(
+                    allocationId = alloc.id,
+                    goalId = alloc.goalId,
+                    goalName = goal.name,
+                    goalTargetAmount = goal.amount,
+                    isCumulative = BudgetCalculator.isCumulativeGoal(goal),
+                    allocatedAmount = alloc.allocatedAmount,
+                    totalTransactionAmount = txMagnitude
+                )
+            }
+        val allocatedGoalIds = goalAllocUiModels.map { it.goalId }.toSet()
+        val availableGoals = allGoals.filter { it.id !in allocatedGoalIds }
+        val goalSummary = BudgetCalculator.computeGoalAllocationSummary(
+            transaction = effectiveTxForEligibility,
+            allTransactions = allTransactions,
+            allAllocations = allGoalAllocations
+        )
+
         _uiState.value = currentState.copy(
             transaction = currentTransaction,
             categories = categoryNames,
@@ -281,6 +342,10 @@ class TransactionDetailViewModel @Inject constructor(
             totalAllocatedAmount = totalAllocated,
             remainingUnallocatedAmount = remainingUnallocated,
             allAvailableEventGroups = availableGroups,
+            isGoalEligible = isGoalEligible,
+            goalAllocations = goalAllocUiModels,
+            goalAllocationSummary = goalSummary,
+            availableGoals = availableGoals,
             linkedTransactions = linkedTransactions,
             transactionLinkGroup = primaryGroup,
             showCreateGroupPrompt = if (currentState.isSavingGroup) false else currentState.showCreateGroupPrompt,
@@ -290,6 +355,64 @@ class TransactionDetailViewModel @Inject constructor(
             isLinking = false,
             isTransferLinking = false
         )
+    }
+
+    //--------------------------------------------------
+    // Goal Allocation Actions
+    //--------------------------------------------------
+
+    fun upsertGoalAllocation(goalId: Long, amount: Double) {
+        val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
+        viewModelScope.launch {
+            try {
+                val allTransactions = transactionRepository.getAllTransactions().first()
+                val tx = allTransactions.firstOrNull { it.id == current.transaction.id }
+                    ?.copy(role = current.selectedRole)
+                    ?: return@launch
+                val allAllocations = goalAllocationRepository.getAllAllocations().first()
+                val validationError = BudgetCalculator.validateGoalAllocationAmount(
+                    transaction = tx,
+                    goalId = goalId,
+                    requestedAmount = amount,
+                    allTransactions = allTransactions,
+                    allAllocations = allAllocations
+                )
+                if (validationError != null) {
+                    _uiState.value = (uiState.value as? TransactionDetailUiState.Loaded ?: return@launch)
+                        .copy(goalAllocationError = validationError)
+                    return@launch
+                }
+                goalAllocationRepository.upsertAllocation(goalId, tx.id, amount)
+                _uiState.value = (uiState.value as? TransactionDetailUiState.Loaded ?: return@launch)
+                    .copy(goalAllocationError = null)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                val appError = SafeErrorHandler.handle("TransactionDetailVM", e, "Allocate to Goal")
+                _errorEvents.send(UiErrorEvent(appError))
+            }
+        }
+    }
+
+    fun deleteGoalAllocation(goalId: Long) {
+        val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
+        viewModelScope.launch {
+            try {
+                goalAllocationRepository.deleteAllocation(goalId, current.transaction.id)
+                _uiState.value = (uiState.value as? TransactionDetailUiState.Loaded ?: return@launch)
+                    .copy(goalAllocationError = null)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                val appError = SafeErrorHandler.handle("TransactionDetailVM", e, "Remove Goal Allocation")
+                _errorEvents.send(UiErrorEvent(appError))
+            }
+        }
+    }
+
+    fun clearGoalAllocationError() {
+        val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
+        _uiState.value = current.copy(goalAllocationError = null)
     }
 
     //--------------------------------------------------
@@ -557,7 +680,12 @@ class TransactionDetailViewModel @Inject constructor(
 
     fun updateRole(role: TransactionRole) {
         val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
-        val updated = current.copy(selectedRole = role)
+        val updated = current.copy(
+            selectedRole = role,
+            isGoalEligible = BudgetCalculator.isGoalEligibleTransaction(
+                current.transaction.copy(type = current.selectedType, role = role)
+            )
+        )
         _uiState.value = updated.copy(hasChanges = computeHasChanges(updated))
     }
 
@@ -569,7 +697,12 @@ class TransactionDetailViewModel @Inject constructor(
 
     fun updateType(type: TransactionType) {
         val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
-        val updated = current.copy(selectedType = type)
+        val updated = current.copy(
+            selectedType = type,
+            isGoalEligible = BudgetCalculator.isGoalEligibleTransaction(
+                current.transaction.copy(type = type, role = current.selectedRole)
+            )
+        )
         _uiState.value = updated.copy(hasChanges = computeHasChanges(updated))
     }
 

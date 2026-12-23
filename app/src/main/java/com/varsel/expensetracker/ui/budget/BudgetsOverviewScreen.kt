@@ -126,9 +126,9 @@ fun BudgetsOverviewScreen(
                         }
                         Column {
                             Text(
-                                text = "Budgets",
+                                text = "Budgets & Goals",
                                 style = MaterialTheme.typography.headlineLarge.copy(
-                                    fontSize = (26 - 6 * scrollFraction).sp
+                                    fontSize = (24 - 5 * scrollFraction).sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -139,8 +139,16 @@ fun BudgetsOverviewScreen(
                                     enter = fadeIn() + expandVertically(),
                                     exit = fadeOut() + shrinkVertically()
                                 ) {
+                                    val subtitleParts = buildList {
+                                        if (state.expenseBudgetGroups.isNotEmpty()) {
+                                            add("${state.expenseBudgetGroups.size} ${if (state.expenseBudgetGroups.size == 1) "budget" else "budgets"} • ${BudgetCalculator.formatCurrency(state.totalAmountSpent, round = true)} spent")
+                                        }
+                                        if (state.goalModels.isNotEmpty()) {
+                                            add("${state.goalModels.size} ${if (state.goalModels.size == 1) "goal" else "goals"}")
+                                        }
+                                    }
                                     Text(
-                                        text = "${state.budgetGroups.size} active • ${BudgetCalculator.formatCurrency(state.totalAmountSpent, round = true)} spent",
+                                        text = subtitleParts.joinToString("  ·  "),
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -155,7 +163,7 @@ fun BudgetsOverviewScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Manage Budgets",
+                            contentDescription = "Manage Budgets and Goals",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -190,23 +198,71 @@ fun BudgetsOverviewScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Grouped Budget Cards list (parent budgets with nested targeted trackers)
-            items(state.budgetGroups, key = { it.parent.budget.id }) { group ->
-                BudgetCard(
-                    budgetUiModel = group.parent,
-                    nestedTargets = group.nestedTargets,
-                    onClick = { onNavigateToBudgetDetail(group.parent.budget.id) },
-                    onHistoryClick = { onNavigateToBudgetHistory(group.parent.budget.id) },
-                    onTargetClick = { targetId -> onNavigateToBudgetDetail(targetId) }
-                )
+            // Expense Budgets Section
+            if (state.expenseBudgetGroups.isNotEmpty()) {
+                item(key = "section_header_budgets") {
+                    Text(
+                        text = "EXPENSE BUDGETS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                items(state.expenseBudgetGroups, key = { it.parent.budget.id }) { group ->
+                    BudgetCard(
+                        budgetUiModel = group.parent,
+                        nestedTargets = group.nestedTargets,
+                        onClick = { onNavigateToBudgetDetail(group.parent.budget.id) },
+                        onHistoryClick = { onNavigateToBudgetHistory(group.parent.budget.id) },
+                        onTargetClick = { targetId -> onNavigateToBudgetDetail(targetId) }
+                    )
+                }
             }
 
-            // Add Budget Placeholder Card (Dashed card at bottom)
+            // Goals Section
+            if (state.goalModels.isNotEmpty()) {
+                item(key = "section_header_goals") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (state.expenseBudgetGroups.isNotEmpty()) 8.dp else 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "GOALS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${BudgetCalculator.formatCurrency(state.totalGoalAllocated, round = true)} / ${BudgetCalculator.formatCurrency(state.totalGoalTarget, round = true)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF2E7D32)
+                        )
+                    }
+                }
+
+                items(state.goalModels, key = { "goal_${it.budget.id}" }) { goal ->
+                    BudgetCard(
+                        budgetUiModel = goal,
+                        onClick = { onNavigateToBudgetDetail(goal.budget.id) },
+                        onHistoryClick = { onNavigateToBudgetHistory(goal.budget.id) }
+                    )
+                }
+            }
+
+            // Add Budget / Goal Placeholder Card
             item {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(90.dp)
+                        .height(84.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .clickable { showChooserSheet = true }
                         .testTag("add_budget_card_placeholder"),
@@ -230,7 +286,7 @@ fun BudgetsOverviewScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Add Budget",
+                            text = "Add Budget or Goal",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -307,7 +363,7 @@ fun BudgetsOverviewScreen(
                 existingBudgets = state.allBudgets.map { it.budget },
                 categories = state.availableCategories,
                 onDismiss = { editBudgetTarget = null },
-                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName, matchKeywords ->
+                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName, matchKeywords, goalTrackingMode, targetDateMillis ->
                     editBudgetTarget?.let { existing ->
                         viewModel.updateBudget(
                             existing.copy(
@@ -321,7 +377,9 @@ fun BudgetsOverviewScreen(
                                 budgetType = budgetType,
                                 colorHex = colorHex,
                                 iconName = iconName,
-                                matchKeywords = BudgetCalculator.normalizeMatchKeywords(matchKeywords)
+                                matchKeywords = BudgetCalculator.normalizeMatchKeywords(matchKeywords),
+                                goalTrackingMode = goalTrackingMode,
+                                targetDateMillis = targetDateMillis
                             )
                         )
                     }
@@ -364,7 +422,7 @@ fun BudgetsOverviewScreen(
                     showAddSheet = false
                     createTargetedMode = false
                 },
-                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName, matchKeywords ->
+                onSave = { name, categoryName, amount, period, startDay, limitTotalType, spendingLimitType, budgetType, colorHex, iconName, matchKeywords, goalTrackingMode, targetDateMillis ->
                     viewModel.createBudget(
                         name = name,
                         categoryName = categoryName,
@@ -376,7 +434,9 @@ fun BudgetsOverviewScreen(
                         budgetType = budgetType,
                         colorHex = colorHex,
                         iconName = iconName,
-                        matchKeywords = matchKeywords
+                        matchKeywords = matchKeywords,
+                        goalTrackingMode = goalTrackingMode,
+                        targetDateMillis = targetDateMillis
                     )
                     showAddSheet = false
                     createTargetedMode = false

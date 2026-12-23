@@ -10,12 +10,14 @@ import com.varsel.expensetracker.data.preference.GeneralConfig
 import com.varsel.expensetracker.data.preference.GeneralPreferencesRepository
 import com.varsel.expensetracker.data.preference.HomeSection
 import com.varsel.expensetracker.data.local.entity.BudgetEntity
+import com.varsel.expensetracker.data.local.entity.GoalAllocationEntity
 import com.varsel.expensetracker.domain.engine.AutoTransferReconciliationEngine
 import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.model.TransactionType
 import com.varsel.expensetracker.domain.model.loan.LoanSummary
 import com.varsel.expensetracker.domain.model.recurring.RecurringItem
 import com.varsel.expensetracker.domain.repository.BudgetRepository
+import com.varsel.expensetracker.domain.repository.GoalAllocationRepository
 import com.varsel.expensetracker.domain.repository.LoanRepository
 import com.varsel.expensetracker.domain.repository.RecurringRepository
 import com.varsel.expensetracker.domain.repository.StatementSnapshotRepository
@@ -58,6 +60,7 @@ class DashboardViewModel @Inject constructor(
     private val statementSnapshotRepository: StatementSnapshotRepository,
     private val loanRepository: LoanRepository,
     private val budgetRepository: BudgetRepository,
+    private val goalAllocationRepository: GoalAllocationRepository,
     private val recurringRepository: RecurringRepository,
     private val dashboardUiMapper: DashboardUiMapper,
     private val autoTransferReconciliationEngine: AutoTransferReconciliationEngine,
@@ -178,7 +181,8 @@ class DashboardViewModel @Inject constructor(
                 appearanceRepository.appearanceConfig,
                 budgetRepository.getAllBudgets(),
                 recurringRepository.getActiveRecurringItems(),
-                generalPreferencesRepository.generalConfig
+                generalPreferencesRepository.generalConfig,
+                goalAllocationRepository.getAllAllocations()
             ) { args: Array<Any?> ->
                 @Suppress("UNCHECKED_CAST")
                 val transactions = args[0] as List<Transaction>
@@ -190,6 +194,8 @@ class DashboardViewModel @Inject constructor(
                 @Suppress("UNCHECKED_CAST")
                 val activeRecurring = args[4] as List<RecurringItem>
                 val generalConfig = args[5] as GeneralConfig
+                @Suppress("UNCHECKED_CAST")
+                val goalAllocations = args[6] as List<GoalAllocationEntity>
 
                 val snapshots =
                     statementSnapshotRepository
@@ -211,12 +217,13 @@ class DashboardViewModel @Inject constructor(
                 val allBudgets = rawBudgets.map { budget ->
                     BudgetCalculator.computeBudgetUiModel(
                         budget = budget,
-                        transactions = transactions
+                        transactions = transactions,
+                        goalAllocations = goalAllocations
                     )
                 }
 
-                val expenseBudgets = allBudgets.filter { !it.budget.budgetType.equals("SAVINGS", ignoreCase = true) }
-                val savingsGoals = allBudgets.filter { it.budget.budgetType.equals("SAVINGS", ignoreCase = true) }
+                val expenseBudgets = allBudgets.filter { !it.isGoal }
+                val goals = allBudgets.filter { it.isGoal }
 
                 val homeBudgetsSelection = generalConfig.homeBudgetsSelection
                 val homeGoalsSelection = generalConfig.homeGoalsSelection
@@ -230,17 +237,17 @@ class DashboardViewModel @Inject constructor(
                 }
 
                 val visibleGoals = if (homeGoalsSelection == "ALL" || homeGoalsSelection.isBlank()) {
-                    savingsGoals
+                    goals
                 } else {
                     val selectedIds = homeGoalsSelection.split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
-                    val filtered = savingsGoals.filter { it.budget.id in selectedIds }
-                    if (filtered.isNotEmpty()) filtered else savingsGoals
+                    val filtered = goals.filter { it.budget.id in selectedIds }
+                    if (filtered.isNotEmpty()) filtered else goals
                 }
 
                 val (totalBudgetLimit, totalBudgetSpent, _) =
                     BudgetCalculator.computeTopLevelTotals(visibleBudgets)
-                val totalGoalTarget = visibleGoals.sumOf { it.budget.amount }
-                val totalGoalSaved = visibleGoals.sumOf { it.amountSpent }
+                val (totalGoalTarget, totalGoalSaved, _) =
+                    BudgetCalculator.computeGoalTotals(visibleGoals)
                 val rawAccounts = baseDashboard.balanceSummary.accounts
 
                 val pinnedAccounts = generalConfig.pinnedAccounts
@@ -316,7 +323,7 @@ class DashboardViewModel @Inject constructor(
                         recurringItems = activeRecurring,
                         insights = insights,
                         allBudgets = expenseBudgets,
-                        allGoals = savingsGoals,
+                        allGoals = goals,
                         visibleBudgets = visibleBudgets,
                         visibleGoals = visibleGoals,
                         homeBudgetsSelection = homeBudgetsSelection,

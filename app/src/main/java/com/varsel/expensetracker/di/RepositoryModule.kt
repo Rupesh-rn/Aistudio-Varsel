@@ -1,12 +1,14 @@
 package com.varsel.expensetracker.di
 
 import com.varsel.expensetracker.data.repository.BudgetRepositoryImpl
+import com.varsel.expensetracker.data.repository.GoalAllocationRepositoryImpl
 import com.varsel.expensetracker.data.repository.LoanRepositoryImpl
 import com.varsel.expensetracker.data.repository.RecurringRepositoryImpl
 import com.varsel.expensetracker.data.repository.StatementSnapshotRepositoryImpl
 import com.varsel.expensetracker.data.repository.TransactionLinkGroupRepositoryImpl
 import com.varsel.expensetracker.data.repository.TransactionRepositoryImpl
 import com.varsel.expensetracker.domain.repository.BudgetRepository
+import com.varsel.expensetracker.domain.repository.GoalAllocationRepository
 import com.varsel.expensetracker.domain.repository.LoanRepository
 import com.varsel.expensetracker.domain.repository.RecurringRepository
 import com.varsel.expensetracker.domain.repository.StatementSnapshotRepository
@@ -78,4 +80,11 @@ abstract class RepositoryModule {
     abstract fun bindRecurringRepository(
         impl: RecurringRepositoryImpl
     ): RecurringRepository
+
+    /** Binds [GoalAllocationRepositoryImpl] to the [GoalAllocationRepository] interface contract */
+    @Binds
+    @Singleton
+    abstract fun bindGoalAllocationRepository(
+        impl: GoalAllocationRepositoryImpl
+    ): GoalAllocationRepository
 }

@@ -84,13 +84,13 @@ fun ManageBudgetsBottomSheet(
             ) {
                 Column {
                     Text(
-                        text = "Edit Budgets",
+                        text = "Manage Budgets & Goals",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Reorder, hide, or edit your budgets",
+                        text = "Reorder, hide, or edit your budgets and goals",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -223,7 +223,21 @@ fun ManageBudgetsBottomSheet(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        if (budgetModel.isTargeted) {
+                                        if (budgetModel.isGoal) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = Color(0xFF2E7D32).copy(alpha = 0.14f)
+                                            ) {
+                                                Text(
+                                                    text = "GOAL",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF2E7D32),
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        } else if (budgetModel.isTargeted) {
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Surface(
                                                 shape = RoundedCornerShape(4.dp),
@@ -255,10 +269,15 @@ fun ManageBudgetsBottomSheet(
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    val subtitle = if (budgetModel.isTargeted) {
-                                        "${budgetModel.budget.categoryName} • ${currencyFormatter.format(budgetModel.budget.amount)} • ${budgetModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}"
-                                    } else {
-                                        "${currencyFormatter.format(budgetModel.budget.amount)} • ${budgetModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}"
+                                    val subtitle = when {
+                                        budgetModel.isGoal && budgetModel.isCumulativeGoal ->
+                                            "${currencyFormatter.format(budgetModel.budget.amount)} • Cumulative"
+                                        budgetModel.isGoal ->
+                                            "${currencyFormatter.format(budgetModel.budget.amount)} • ${budgetModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}"
+                                        budgetModel.isTargeted ->
+                                            "${budgetModel.budget.categoryName} • ${currencyFormatter.format(budgetModel.budget.amount)} • ${budgetModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}"
+                                        else ->
+                                            "${currencyFormatter.format(budgetModel.budget.amount)} • ${budgetModel.budget.period.lowercase().replaceFirstChar { it.uppercase() }}"
                                     }
                                     Text(
                                         text = subtitle,
@@ -329,7 +348,7 @@ fun ManageBudgetsBottomSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Add New Budget",
+                    text = "Add New Budget or Goal",
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )

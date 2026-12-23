@@ -78,6 +78,7 @@ import com.varsel.expensetracker.ui.components.InlineErrorView
 import com.varsel.expensetracker.ui.transaction.components.BottomActionBar
 import com.varsel.expensetracker.ui.transaction.components.CategorySection
 import com.varsel.expensetracker.ui.transaction.components.DescriptionSection
+import com.varsel.expensetracker.ui.transaction.components.GoalAllocationsSection
 import com.varsel.expensetracker.ui.transaction.components.ManualTransactionEditCard
 import com.varsel.expensetracker.ui.transaction.components.TransactionInfoSection
 import com.varsel.expensetracker.ui.transaction.components.TransactionLinkSection
@@ -490,6 +491,20 @@ fun TransactionDetailScreen(
                             onClearError = {
                                 viewModel.clearTransferError()
                             }
+                        )
+                    }
+
+                    // Goal Allocations (Income, Transfer Out, Transfer In)
+                    val goalSummary = state.goalAllocationSummary
+                    if (state.isGoalEligible && goalSummary != null) {
+                        GoalAllocationsSection(
+                            allocations = state.goalAllocations,
+                            summary = goalSummary,
+                            availableGoals = state.availableGoals,
+                            errorMessage = state.goalAllocationError,
+                            onUpsertAllocation = viewModel::upsertGoalAllocation,
+                            onDeleteAllocation = viewModel::deleteGoalAllocation,
+                            onClearError = viewModel::clearGoalAllocationError
                         )
                     }
 

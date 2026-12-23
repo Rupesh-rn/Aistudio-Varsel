@@ -47,7 +47,7 @@ fun BudgetChooserBottomSheet(
                 .padding(bottom = 40.dp)
         ) {
             Text(
-                text = "Create Budget",
+                text = "Create Budget or Goal",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -56,7 +56,7 @@ fun BudgetChooserBottomSheet(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Choose the type of budget that fits your goal",
+                text = "Track spending limits or allocate money toward savings goals",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -89,14 +89,14 @@ fun BudgetChooserBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Savings Budget Card
+            // Goal Card (internal budgetType remains "SAVINGS" for backward compatibility)
             BudgetTypeOptionCard(
-                title = "Savings budget",
-                description = "Set a target savings goal to track your savings, emergency funds, investments, or income growth.",
+                title = "Goal",
+                description = "Manually allocate full or partial Income & Transfer amounts toward cumulative or repeating savings targets.",
                 icon = Icons.Outlined.Savings,
                 iconColor = Color(0xFF2E7D32),
                 backgroundColor = Color(0xFF2E7D32).copy(alpha = 0.12f),
-                testTag = "choice_savings_budget",
+                testTag = "choice_goal",
                 onClick = { onSelectType("SAVINGS") }
             )
         }

@@ -7,6 +7,7 @@ import com.varsel.expensetracker.data.local.dao.BudgetDao
 import com.varsel.expensetracker.data.local.dao.CategoryDao
 import com.varsel.expensetracker.data.local.dao.CustomRuleDao
 import com.varsel.expensetracker.data.local.dao.FinancialEventAllocationDao
+import com.varsel.expensetracker.data.local.dao.GoalAllocationDao
 import com.varsel.expensetracker.data.local.dao.LoanAccountDao
 import com.varsel.expensetracker.data.local.dao.LoanPaymentDao
 import com.varsel.expensetracker.data.local.dao.RecurringItemDao
@@ -112,6 +113,13 @@ object DatabaseModule {
         database: AppDatabase
     ): FinancialEventAllocationDao =
         database.financialEventAllocationDao()
+
+    @Provides
+    @Singleton
+    fun provideGoalAllocationDao(
+        database: AppDatabase
+    ): GoalAllocationDao =
+        database.goalAllocationDao()
 
     @Provides
     fun provideLoanAccountDao(

@@ -1,9 +1,11 @@
 package com.varsel.expensetracker.ui.transaction
 
+import com.varsel.expensetracker.data.local.entity.BudgetEntity
 import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.model.TransactionLinkGroup
 import com.varsel.expensetracker.domain.model.TransactionRole
 import com.varsel.expensetracker.domain.model.TransactionType
+import com.varsel.expensetracker.ui.budget.model.GoalTransactionAllocationSummary
 import com.varsel.expensetracker.util.AppError
 import com.varsel.expensetracker.util.AppErrorMessageMapper
 
@@ -20,6 +22,17 @@ data class TransactionEventAllocationUiModel(
     val transactionLinkId: String,
     val groupName: String,
     val category: String,
+    val allocatedAmount: Double,
+    val totalTransactionAmount: Double,
+    val percent: Int = if (totalTransactionAmount > 0.0) ((allocatedAmount / totalTransactionAmount) * 100).toInt().coerceIn(0, 100) else 100
+)
+
+data class TransactionGoalAllocationUiModel(
+    val allocationId: Long,
+    val goalId: Long,
+    val goalName: String,
+    val goalTargetAmount: Double,
+    val isCumulative: Boolean,
     val allocatedAmount: Double,
     val totalTransactionAmount: Double,
     val percent: Int = if (totalTransactionAmount > 0.0) ((allocatedAmount / totalTransactionAmount) * 100).toInt().coerceIn(0, 100) else 100
@@ -93,6 +106,22 @@ sealed interface TransactionDetailUiState {
         val editingAllocation: TransactionEventAllocationUiModel? = null,
 
         val allocationErrorMessage: String? = null,
+
+        //--------------------------------------------------
+        // Goal Allocations (Manual, Full/Partial, Multi-Goal Split)
+        //--------------------------------------------------
+
+        val isGoalEligible: Boolean = false,
+
+        val goalAllocations: List<TransactionGoalAllocationUiModel> =
+            emptyList(),
+
+        val goalAllocationSummary: GoalTransactionAllocationSummary? = null,
+
+        val availableGoals: List<BudgetEntity> =
+            emptyList(),
+
+        val goalAllocationError: String? = null,
 
         //--------------------------------------------------
         // Financial Event / Legacy transaction grouping

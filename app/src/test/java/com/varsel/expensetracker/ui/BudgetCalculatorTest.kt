@@ -1,7 +1,9 @@
 package com.varsel.expensetracker.ui
 
 import com.varsel.expensetracker.data.local.entity.BudgetEntity
+import com.varsel.expensetracker.data.local.entity.GoalAllocationEntity
 import com.varsel.expensetracker.domain.model.Transaction
+import com.varsel.expensetracker.domain.model.TransactionRole
 import com.varsel.expensetracker.domain.model.TransactionType
 import com.varsel.expensetracker.ui.budget.BudgetCalculator
 import org.junit.Assert.*
@@ -368,5 +370,175 @@ class BudgetCalculatorTest {
         assertEquals(400.0, entModel.amountSpent, 0.01)
         assertEquals(400.0, movieModel.amountSpent, 0.01) // matched via notes inside Entertainment
         assertEquals(0.0, teaModel.amountSpent, 0.01) // MUST NOT match Tea (Dining & Food)
+    }
+
+    @Test
+    fun testGoalIgnoresUnallocatedIncomeAndSavingsTransactions() {
+        val refTime = Calendar.getInstance().apply {
+            set(2026, Calendar.SEPTEMBER, 15, 12, 0, 0)
+        }.timeInMillis
+
+        val goal = BudgetEntity(
+            id = 100L,
+            name = "Emergency Fund",
+            categoryName = "ALL",
+            amount = 50000.0,
+            budgetType = "SAVINGS",
+            goalTrackingMode = "CUMULATIVE"
+        )
+        val salary = Transaction(
+            id = 1L,
+            amount = 80000.0,
+            type = TransactionType.INCOME,
+            category = "Salary",
+            dateTimestamp = refTime,
+            description = "Monthly Salary"
+        )
+        val model = BudgetCalculator.computeBudgetUiModel(goal, listOf(salary), refTime, goalAllocations = emptyList())
+        assertTrue(model.isGoal)
+        assertTrue(model.isCumulativeGoal)
+        assertEquals(0.0, model.amountSpent, 0.01)
+        assertTrue(model.goalContributions.isEmpty())
+    }
+
+    @Test
+    fun testGoalPartialMultiGoalSplit_AndTopLevelTotalsExclusion() {
+        val refTime = Calendar.getInstance().apply {
+            set(2026, Calendar.SEPTEMBER, 15, 12, 0, 0)
+        }.timeInMillis
+
+        val expenseBudget = BudgetEntity(id = 1L, name = "Food", categoryName = "Dining & Food", amount = 5000.0, budgetType = "EXPENSE")
+        val bikeGoal = BudgetEntity(id = 2L, name = "New Bike", categoryName = "ALL", amount = 20000.0, budgetType = "SAVINGS", goalTrackingMode = "CUMULATIVE")
+        val tripGoal = BudgetEntity(id = 3L, name = "Goa Trip", categoryName = "ALL", amount = 15000.0, budgetType = "SAVINGS", goalTrackingMode = "CUMULATIVE")
+
+        val salary = Transaction(
+            id = 10L,
+            amount = 10000.0,
+            type = TransactionType.INCOME,
+            category = "Salary",
+            dateTimestamp = refTime,
+            description = "Bonus"
+        )
+        val lunch = Transaction(
+            id = 11L,
+            amount = 500.0,
+            type = TransactionType.EXPENSE,
+            category = "Dining & Food",
+            dateTimestamp = refTime,
+            description = "Lunch"
+        )
+
+        val allocations = listOf(
+            GoalAllocationEntity(id = 1L, goalId = 2L, transactionId = 10L, allocatedAmount = 6000.0),
+            GoalAllocationEntity(id = 2L, goalId = 3L, transactionId = 10L, allocatedAmount = 2500.0)
+        )
+
+        val foodModel = BudgetCalculator.computeBudgetUiModel(expenseBudget, listOf(salary, lunch), refTime, allocations)
+        val bikeModel = BudgetCalculator.computeBudgetUiModel(bikeGoal, listOf(salary, lunch), refTime, allocations)
+        val tripModel = BudgetCalculator.computeBudgetUiModel(tripGoal, listOf(salary, lunch), refTime, allocations)
+
+        assertEquals(6000.0, bikeModel.amountSpent, 0.01)
+        assertEquals(2500.0, tripModel.amountSpent, 0.01)
+        assertTrue(bikeModel.goalContributions.first().isPartial)
+
+        // Summary remaining after split = 1500
+        val summary = BudgetCalculator.computeGoalAllocationSummary(salary, listOf(salary, lunch), allocations)
+        assertEquals(1500.0, summary.remainingAvailable, 0.01)
+        assertNotNull(BudgetCalculator.validateGoalAllocationAmount(salary, 99L, 2000.0, listOf(salary, lunch), allocations))
+        assertNull(BudgetCalculator.validateGoalAllocationAmount(salary, 99L, 1500.0, listOf(salary, lunch), allocations))
+
+        // Expense totals MUST exclude Goals
+        val (totalLimit, totalSpent, _) = BudgetCalculator.computeTopLevelTotals(listOf(foodModel, bikeModel, tripModel))
+        assertEquals(5000.0, totalLimit, 0.01)
+        assertEquals(500.0, totalSpent, 0.01)
+
+        // Goal totals sum only Goals
+        val (goalTarget, goalAllocated, goalRemaining) = BudgetCalculator.computeGoalTotals(listOf(foodModel, bikeModel, tripModel))
+        assertEquals(35000.0, goalTarget, 0.01)
+        assertEquals(8500.0, goalAllocated, 0.01)
+        assertEquals(26500.0, goalRemaining, 0.01)
+    }
+
+    @Test
+    fun testGoalCumulativeVsRepeatingPeriodFiltering() {
+        val prevMonthTxTime = Calendar.getInstance().apply {
+            set(2026, Calendar.AUGUST, 10, 12, 0, 0)
+        }.timeInMillis
+        val currentMonthRef = Calendar.getInstance().apply {
+            set(2026, Calendar.SEPTEMBER, 15, 12, 0, 0)
+        }.timeInMillis
+        val currentMonthTxTime = Calendar.getInstance().apply {
+            set(2026, Calendar.SEPTEMBER, 5, 12, 0, 0)
+        }.timeInMillis
+
+        val cumulativeGoal = BudgetEntity(id = 1L, name = "House", categoryName = "ALL", amount = 100000.0, budgetType = "SAVINGS", goalTrackingMode = "CUMULATIVE")
+        val repeatingGoal = BudgetEntity(id = 2L, name = "Monthly Save", categoryName = "ALL", amount = 10000.0, period = "MONTHLY", budgetType = "SAVINGS", goalTrackingMode = "REPEATING")
+
+        val oldIncome = Transaction(id = 1L, amount = 5000.0, type = TransactionType.INCOME, category = "Salary", dateTimestamp = prevMonthTxTime, description = "Aug")
+        val newIncome = Transaction(id = 2L, amount = 3000.0, type = TransactionType.INCOME, category = "Salary", dateTimestamp = currentMonthTxTime, description = "Sep")
+        val allocations = listOf(
+            GoalAllocationEntity(id = 1L, goalId = 1L, transactionId = 1L, allocatedAmount = 5000.0),
+            GoalAllocationEntity(id = 2L, goalId = 1L, transactionId = 2L, allocatedAmount = 3000.0),
+            GoalAllocationEntity(id = 3L, goalId = 2L, transactionId = 1L, allocatedAmount = 5000.0),
+            GoalAllocationEntity(id = 4L, goalId = 2L, transactionId = 2L, allocatedAmount = 3000.0)
+        )
+
+        val cumModel = BudgetCalculator.computeBudgetUiModel(cumulativeGoal, listOf(oldIncome, newIncome), currentMonthRef, allocations)
+        val repModel = BudgetCalculator.computeBudgetUiModel(repeatingGoal, listOf(oldIncome, newIncome), currentMonthRef, allocations)
+
+        assertEquals(8000.0, cumModel.amountSpent, 0.01) // All-time sum
+        assertEquals(3000.0, repModel.amountSpent, 0.01) // Current month only
+    }
+
+    @Test
+    fun testPairedTransferDoubleCountSafeguard() {
+        val now = System.currentTimeMillis()
+        val transferOut = Transaction(
+            id = 20L,
+            amount = 10000.0,
+            type = TransactionType.EXPENSE,
+            role = TransactionRole.TRANSFER_OUT,
+            category = "Transfer",
+            dateTimestamp = now,
+            description = "To Savings",
+            transferLinkId = "xfer_pair_1"
+        )
+        val transferIn = Transaction(
+            id = 21L,
+            amount = 10000.0,
+            type = TransactionType.INCOME,
+            role = TransactionRole.TRANSFER_IN,
+            category = "Transfer",
+            dateTimestamp = now,
+            description = "From Checking",
+            transferLinkId = "xfer_pair_1"
+        )
+        val ordinaryExpense = Transaction(
+            id = 22L,
+            amount = 500.0,
+            type = TransactionType.EXPENSE,
+            role = TransactionRole.NORMAL,
+            category = "Dining & Food",
+            dateTimestamp = now,
+            description = "Cafe"
+        )
+
+        assertTrue(BudgetCalculator.isGoalEligibleTransaction(transferOut))
+        assertTrue(BudgetCalculator.isGoalEligibleTransaction(transferIn))
+        assertFalse(BudgetCalculator.isGoalEligibleTransaction(ordinaryExpense))
+
+        val allocations = listOf(
+            GoalAllocationEntity(id = 1L, goalId = 1L, transactionId = 20L, allocatedAmount = 7000.0)
+        )
+        val allTxs = listOf(transferOut, transferIn, ordinaryExpense)
+
+        val summaryForIn = BudgetCalculator.computeGoalAllocationSummary(transferIn, allTxs, allocations)
+        assertTrue(summaryForIn.hasPairedTransferAllocations)
+        assertEquals(7000.0, summaryForIn.allocatedOnPairedTransferLeg, 0.01)
+        assertEquals(3000.0, summaryForIn.remainingAvailable, 0.01)
+
+        // Allocating 4000 on TRANSFER_IN must be blocked since TRANSFER_OUT already uses 7000 of 10000
+        assertNotNull(BudgetCalculator.validateGoalAllocationAmount(transferIn, 2L, 4000.0, allTxs, allocations))
+        assertNull(BudgetCalculator.validateGoalAllocationAmount(transferIn, 2L, 3000.0, allTxs, allocations))
     }
 }

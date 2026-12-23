@@ -8,6 +8,7 @@ import com.varsel.expensetracker.data.local.dao.BudgetDao
 import com.varsel.expensetracker.data.local.dao.CategoryDao
 import com.varsel.expensetracker.data.local.dao.CustomRuleDao
 import com.varsel.expensetracker.data.local.dao.FinancialEventAllocationDao
+import com.varsel.expensetracker.data.local.dao.GoalAllocationDao
 import com.varsel.expensetracker.data.local.dao.LoanAccountDao
 import com.varsel.expensetracker.data.local.dao.LoanPaymentDao
 import com.varsel.expensetracker.data.local.dao.RecurringItemDao
@@ -18,6 +19,7 @@ import com.varsel.expensetracker.data.local.entity.BudgetEntity
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.local.entity.CustomRuleEntity
 import com.varsel.expensetracker.data.local.entity.FinancialEventAllocationEntity
+import com.varsel.expensetracker.data.local.entity.GoalAllocationEntity
 import com.varsel.expensetracker.data.local.entity.LoanAccountEntity
 import com.varsel.expensetracker.data.local.entity.LoanPaymentEntity
 import com.varsel.expensetracker.data.local.entity.RecurringItemEntity
@@ -40,7 +42,8 @@ import javax.inject.Provider
         LoanAccountEntity::class,
         LoanPaymentEntity::class,
         BudgetEntity::class,
-        RecurringItemEntity::class
+        RecurringItemEntity::class,
+        GoalAllocationEntity::class
     ],
     version = AppDatabase.DATABASE_VERSION,
     exportSchema = true
@@ -68,10 +71,12 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun recurringItemDao(): RecurringItemDao
 
+    abstract fun goalAllocationDao(): GoalAllocationDao
+
     companion object {
 
         const val DATABASE_NAME = "encrypted_expense_tracker.db"
-        const val DATABASE_VERSION = 24
+        const val DATABASE_VERSION = 25
 
         private fun addColumnIfMissing(
             database: SupportSQLiteDatabase,
@@ -662,6 +667,43 @@ val MIGRATION_8_9 =
                 }
             }
 
+        val MIGRATION_24_25 =
+            object : Migration(24, 25) {
+
+                override fun migrate(
+                    database: SupportSQLiteDatabase
+                ) {
+                    addColumnIfMissing(database, "budgets", "goalTrackingMode", "TEXT")
+                    addColumnIfMissing(database, "budgets", "targetDateMillis", "INTEGER")
+                    // Preserve existing Savings Budget period behavior by defaulting legacy rows to REPEATING.
+                    database.execSQL(
+                        "UPDATE budgets SET goalTrackingMode = 'REPEATING' WHERE UPPER(budgetType) = 'SAVINGS' AND goalTrackingMode IS NULL"
+                    )
+                    database.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS goal_allocations (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            goalId INTEGER NOT NULL,
+                            transactionId INTEGER NOT NULL,
+                            allocatedAmount REAL NOT NULL,
+                            createdAt INTEGER NOT NULL,
+                            FOREIGN KEY(goalId) REFERENCES budgets(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                            FOREIGN KEY(transactionId) REFERENCES transactions(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                        )
+                        """.trimIndent()
+                    )
+                    database.execSQL(
+                        "CREATE INDEX IF NOT EXISTS index_goal_allocations_goalId ON goal_allocations(goalId)"
+                    )
+                    database.execSQL(
+                        "CREATE INDEX IF NOT EXISTS index_goal_allocations_transactionId ON goal_allocations(transactionId)"
+                    )
+                    database.execSQL(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS index_goal_allocations_goalId_transactionId ON goal_allocations(goalId, transactionId)"
+                    )
+                }
+            }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -685,7 +727,8 @@ val MIGRATION_8_9 =
             MIGRATION_20_21,
             MIGRATION_21_22,
             MIGRATION_22_23,
-            MIGRATION_23_24
+            MIGRATION_23_24,
+            MIGRATION_24_25
         )
     }
     class SeedCallback(

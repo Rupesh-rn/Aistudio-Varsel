@@ -14,12 +14,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import java.text.SimpleDateFormat
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,15 +62,17 @@ fun AddEditBudgetBottomSheet(
         budgetType: String,
         colorHex: String?,
         iconName: String?,
-        matchKeywords: String?
+        matchKeywords: String?,
+        goalTrackingMode: String?,
+        targetDateMillis: Long?
     ) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val budgetType = existingBudget?.budgetType ?: initialBudgetType
-    val isSavings = budgetType.equals("SAVINGS", ignoreCase = true)
-    val isTargeted = !isSavings && isTargetedMode
+    val isGoal = budgetType.equals("SAVINGS", ignoreCase = true)
+    val isTargeted = !isGoal && isTargetedMode
 
     var name by remember { mutableStateOf(existingBudget?.name ?: "") }
     var keywordsText by remember { mutableStateOf(existingBudget?.matchKeywords.orEmpty()) }
@@ -74,8 +81,8 @@ fun AddEditBudgetBottomSheet(
         mutableStateOf(
             existingBudget?.categoryName
                 ?: initialCategoryName
-                ?: if (isSavings) {
-                    categories.firstOrNull { it.type == "INCOME" }?.name ?: "All Savings"
+                ?: if (isGoal) {
+                    "All Savings"
                 } else {
                     categories.firstOrNull { it.name.contains("Food", ignoreCase = true) }?.name ?: "Dining & Food"
                 }
@@ -88,6 +95,17 @@ fun AddEditBudgetBottomSheet(
     var startDay by remember { mutableStateOf(existingBudget?.startDayOfMonth?.toString() ?: "1") }
     var limitTotalType by remember { mutableStateOf(existingBudget?.limitTotalType ?: "CONTRIBUTED") }
     var spendingLimitType by remember { mutableStateOf(existingBudget?.spendingLimitType ?: "FIXED") }
+    var goalTrackingMode by remember {
+        mutableStateOf(
+            if (isGoal) {
+                if (existingBudget?.goalTrackingMode.equals("REPEATING", ignoreCase = true)) "REPEATING" else "CUMULATIVE"
+            } else {
+                "CUMULATIVE"
+            }
+        )
+    }
+    var targetDateMillis by remember { mutableStateOf(existingBudget?.targetDateMillis) }
+    var showTargetDatePicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -104,10 +122,10 @@ fun AddEditBudgetBottomSheet(
         ) {
             Text(
                 text = when {
-                    existingBudget != null && isSavings -> "Edit Savings Budget"
+                    existingBudget != null && isGoal -> "Edit Goal"
                     existingBudget != null && isTargeted -> "Edit Targeted Budget"
                     existingBudget != null -> "Edit Expense Budget"
-                    isSavings -> "New Savings Budget"
+                    isGoal -> "New Goal"
                     isTargeted -> "New Targeted Budget"
                     else -> "New Expense Budget"
                 },
@@ -116,67 +134,80 @@ fun AddEditBudgetBottomSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Category Selection Chips
-            Text(
-                text = when {
-                    isSavings -> "Select Savings Category"
-                    isTargeted -> "Parent Expense Category"
-                    else -> "Select Expense Category"
-                },
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val allCategoryOptions = if (isSavings) {
-                listOf(
-                    "All Savings" to "ic_wallet"
-                ) + categories.filter { it.type == "INCOME" || it.type == "BOTH" }.map { it.name to it.iconName }
+            if (isGoal) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF2E7D32).copy(alpha = 0.10f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Savings,
+                            contentDescription = null,
+                            tint = Color(0xFF2E7D32),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Progress updates only when you allocate full or partial Income or Transfer transactions to this goal.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             } else {
-                listOf(
+                // Category Selection Chips (expense budgets only)
+                Text(
+                    text = if (isTargeted) "Parent Expense Category" else "Select Expense Category",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val allCategoryOptions = listOf(
                     "All Expenses" to "ic_wallet"
                 ) + categories.filter { it.type == "EXPENSE" || it.type == "BOTH" }.map { it.name to it.iconName }
-            }
 
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(allCategoryOptions) { (catName, iconKey) ->
-                    val isSelected = selectedCategory.equals(catName, ignoreCase = true)
-                    val icon = CategoryIconCatalog.iconFor(iconKey)
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            selectedCategory = catName
-                            if (!isTargeted && (name.isBlank() || allCategoryOptions.any { it.first.equals(name, ignoreCase = true) })) {
-                                name = when (catName) {
-                                    "All Expenses" -> "Overall Spending"
-                                    "All Savings" -> "Total Savings"
-                                    else -> catName
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(allCategoryOptions) { (catName, iconKey) ->
+                        val isSelected = selectedCategory.equals(catName, ignoreCase = true)
+                        val icon = CategoryIconCatalog.iconFor(iconKey)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedCategory = catName
+                                if (!isTargeted && (name.isBlank() || allCategoryOptions.any { it.first.equals(name, ignoreCase = true) })) {
+                                    name = if (catName == "All Expenses") "Overall Spending" else catName
                                 }
-                            }
-                        },
-                        label = { Text(catName) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    )
+                            },
+                            label = { Text(catName) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
                 }
+
+                Spacer(modifier = Modifier.height(18.dp))
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Budget Name Field
+            // Budget / Goal Name Field
             OutlinedTextField(
                 value = name,
                 onValueChange = { input ->
@@ -188,7 +219,7 @@ fun AddEditBudgetBottomSheet(
                 label = {
                     Text(
                         when {
-                            isSavings -> "Goal / Budget Name"
+                            isGoal -> "Goal Name"
                             isTargeted -> "Target Name"
                             else -> "Budget Name"
                         }
@@ -197,7 +228,7 @@ fun AddEditBudgetBottomSheet(
                 placeholder = {
                     Text(
                         when {
-                            isSavings -> "e.g. Emergency Fund, Investments"
+                            isGoal -> "e.g. Emergency Fund, New Bike, Europe Trip"
                             isTargeted -> "e.g. Tea, Coffee, Parking"
                             else -> "e.g. Food, Entertainment"
                         }
@@ -309,7 +340,7 @@ fun AddEditBudgetBottomSheet(
                         }
                     }
                 },
-                label = { Text(if (isSavings) "Target Savings Goal (₹)" else "Budget Limit (₹)") },
+                label = { Text(if (isGoal) "Target Amount (₹)" else "Budget Limit (₹)") },
                 placeholder = { Text("0") },
                 prefix = { Text("₹ ", fontWeight = FontWeight.Bold) },
                 singleLine = true,
@@ -322,48 +353,155 @@ fun AddEditBudgetBottomSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Period Selection
-            Text(
-                text = "Budget Period",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (isGoal) {
+                Text(
+                    text = "Tracking Mode",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("MONTHLY" to "Monthly", "WEEKLY" to "Weekly", "YEARLY" to "Yearly").forEach { (periodKey, periodLabel) ->
-                    val isSelected = selectedPeriod == periodKey
-                    ElevatedFilterChip(
-                        selected = isSelected,
-                        onClick = { selectedPeriod = periodKey },
-                        label = { Text(periodLabel) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "CUMULATIVE" to "Cumulative",
+                        "REPEATING" to "Repeating"
+                    ).forEach { (modeKey, modeLabel) ->
+                        val isSelected = goalTrackingMode == modeKey
+                        ElevatedFilterChip(
+                            selected = isSelected,
+                            onClick = { goalTrackingMode = modeKey },
+                            label = { Text(modeLabel) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("goal_mode_${modeKey.lowercase()}")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = if (goalTrackingMode == "CUMULATIVE") {
+                        "Builds up continuously over time until you hit the target."
+                    } else {
+                        "Resets every period (weekly, monthly, or yearly)."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (goalTrackingMode == "CUMULATIVE") {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    val dateFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showTargetDatePicker = true }
+                            .testTag("goal_target_date_button")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Target Date (Optional)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = targetDateMillis?.let { dateFormat.format(it) } ?: "No deadline",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            if (targetDateMillis != null) {
+                                IconButton(
+                                    onClick = { targetDateMillis = null },
+                                    modifier = Modifier.testTag("goal_clear_target_date")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear target date",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            if (selectedPeriod == "MONTHLY") {
-                Spacer(modifier = Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = startDay,
-                    onValueChange = { input ->
-                        if (input.isEmpty() || (input.all { it.isDigit() } && (input.toIntOrNull() ?: 0) in 1..28)) {
-                            startDay = input
-                        }
-                    },
-                    label = { Text("Month Start Day (1-28)") },
-                    placeholder = { Text("1 (e.g. 1st of every month)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
+            if (!isGoal || goalTrackingMode == "REPEATING") {
+                if (isGoal) Spacer(modifier = Modifier.height(14.dp))
+                // Period Selection
+                Text(
+                    text = if (isGoal) "Goal Period" else "Budget Period",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("MONTHLY" to "Monthly", "WEEKLY" to "Weekly", "YEARLY" to "Yearly").forEach { (periodKey, periodLabel) ->
+                        val isSelected = selectedPeriod == periodKey
+                        ElevatedFilterChip(
+                            selected = isSelected,
+                            onClick = { selectedPeriod = periodKey },
+                            label = { Text(periodLabel) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                if (selectedPeriod == "MONTHLY") {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = startDay,
+                        onValueChange = { input ->
+                            if (input.isEmpty() || (input.all { it.isDigit() } && (input.toIntOrNull() ?: 0) in 1..28)) {
+                                startDay = input
+                            }
+                        },
+                        label = { Text("Month Start Day (1-28)") },
+                        placeholder = { Text("1 (e.g. 1st of every month)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -445,13 +583,13 @@ fun AddEditBudgetBottomSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = if (isSavings) "• ₹$previewSpent saved / ₹$previewTotal" else "• ₹$previewSpent / ₹$previewTotal",
+                                text = if (isGoal) "• ₹$previewSpent allocated / ₹$previewTotal" else "• ₹$previewSpent / ₹$previewTotal",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (isSavings) "Displays accumulated savings so far" else "Displays contributed amount spent",
+                                text = if (isGoal) "Displays total allocated toward this goal" else "Displays contributed amount spent",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -479,7 +617,7 @@ fun AddEditBudgetBottomSheet(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (isSavings) "Displays amount needed to reach target goal" else "Displays remaining amount left to spend",
+                                text = if (isGoal) "Displays remaining amount to reach goal" else "Displays remaining amount left to spend",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -516,7 +654,7 @@ fun AddEditBudgetBottomSheet(
                 )
             }
 
-            if (adjustmentPlan.warningMessage != null) {
+            if (!isGoal && adjustmentPlan.warningMessage != null) {
                 val warnColor = Color(0xFFF59E0B)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -585,8 +723,14 @@ fun AddEditBudgetBottomSheet(
                         val finalKeywords = if (isTargeted) BudgetCalculator.normalizeMatchKeywords(keywordsText) else null
                         if (isTargeted && finalKeywords == null) return@Button
                         val startDayInt = startDay.toIntOrNull() ?: 1
-                        val finalCategory = if (selectedCategory == "All Expenses" || selectedCategory == "All Savings") "ALL" else selectedCategory
-                        val finalName = if (name.isBlank()) finalCategory else name
+                        val finalCategory = if (isGoal) {
+                            "ALL"
+                        } else if (selectedCategory == "All Expenses" || selectedCategory == "All Savings") {
+                            "ALL"
+                        } else {
+                            selectedCategory
+                        }
+                        val finalName = if (name.isBlank()) (if (isGoal) "New Goal" else finalCategory) else name.trim()
                         val catEntity = categories.find { it.name.equals(finalCategory, ignoreCase = true) }
 
                         onSave(
@@ -598,9 +742,11 @@ fun AddEditBudgetBottomSheet(
                             limitTotalType,
                             spendingLimitType,
                             budgetType,
-                            catEntity?.colorHex,
-                            catEntity?.iconName,
-                            finalKeywords
+                            if (isGoal) (existingBudget?.colorHex ?: "#2E7D32") else catEntity?.colorHex,
+                            if (isGoal) (existingBudget?.iconName ?: "ic_savings") else catEntity?.iconName,
+                            finalKeywords,
+                            if (isGoal) goalTrackingMode else null,
+                            if (isGoal && goalTrackingMode == "CUMULATIVE") targetDateMillis else null
                         )
                     },
                     enabled = canSave,
@@ -612,9 +758,41 @@ fun AddEditBudgetBottomSheet(
                 ) {
                     Icon(imageVector = Icons.Default.Check, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (existingBudget == null) "Create Budget" else "Save Changes")
+                    Text(
+                        when {
+                            existingBudget == null && isGoal -> "Create Goal"
+                            existingBudget == null -> "Create Budget"
+                            else -> "Save Changes"
+                        }
+                    )
                 }
             }
+        }
+    }
+
+    if (showTargetDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = targetDateMillis ?: System.currentTimeMillis()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showTargetDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        targetDateMillis = datePickerState.selectedDateMillis
+                        showTargetDatePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTargetDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }

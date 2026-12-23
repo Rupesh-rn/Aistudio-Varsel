@@ -89,6 +89,7 @@ class AppDatabaseMigrationTest {
         assertTrue(tableNames.contains("loan_accounts"))
         assertTrue(tableNames.contains("loan_payments"))
         assertTrue(tableNames.contains("budgets"))
+        assertTrue(tableNames.contains("goal_allocations"))
         assertTrue(tableNames.contains("recurring_items"))
     }
 
@@ -534,6 +535,88 @@ class AppDatabaseMigrationTest {
             migratedDb.transactionDao().updateTransaction(txs[0].copy(notes = "movie and tea"))
             val updated = migratedDb.transactionDao().getTransactionById(77L)
             assertEquals("movie and tea", updated?.notes)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrate from v24 to v25 backfills legacy savings goals and creates goal_allocations with cascade`() = runBlocking {
+        val dbName = "migration_v24_to_25.db"
+        val schemaRelative = "schemas/com.varsel.expensetracker.data.local.AppDatabase/24.json"
+        val schemaFile = listOf(
+            File(schemaRelative),
+            File("app/$schemaRelative")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Expected exported Room schema file at $schemaRelative", schemaFile)
+
+        val root = JSONObject(schemaFile!!.readText())
+        val entities = root.getJSONObject("database").getJSONArray("entities")
+
+        createVersionedDatabase(dbName, startVersion = 24) { db ->
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val tableName = entity.getString("tableName")
+                val createSql = entity.getString("createSql").replace("${'$'}{TABLE_NAME}", tableName)
+                db.execSQL(createSql)
+                val indices = entity.optJSONArray("indices")
+                if (indices != null) {
+                    for (j in 0 until indices.length()) {
+                        val indexSql = indices.getJSONObject(j).getString("createSql")
+                            .replace("${'$'}{TABLE_NAME}", tableName)
+                        db.execSQL(indexSql)
+                    }
+                }
+            }
+            db.execSQL(
+                """
+                INSERT INTO budgets (id, name, categoryName, amount, period, startDayOfMonth, limitTotalType, spendingLimitType, budgetType, createdAt)
+                VALUES (5, 'Emergency Fund', 'ALL', 50000.0, 'MONTHLY', 1, 'CONTRIBUTED', 'FIXED', 'SAVINGS', 1700000000000)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO budgets (id, name, categoryName, amount, period, startDayOfMonth, limitTotalType, spendingLimitType, budgetType, createdAt)
+                VALUES (6, 'Groceries', 'Groceries', 8000.0, 'MONTHLY', 1, 'CONTRIBUTED', 'FIXED', 'EXPENSE', 1700000000000)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO transactions (id, amount, type, description, category, dateTimestamp, role, notes)
+                VALUES (91, 20000.0, 'INCOME', 'Salary Bonus', 'Salary', 1700000000000, 'NORMAL', 'annual bonus')
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val goal = migratedDb.budgetDao().getBudgetByIdSnapshot(5L)
+            assertNotNull(goal)
+            assertEquals("REPEATING", goal?.goalTrackingMode)
+            assertEquals(null, goal?.targetDateMillis)
+
+            val expense = migratedDb.budgetDao().getBudgetByIdSnapshot(6L)
+            assertNotNull(expense)
+            assertEquals(null, expense?.goalTrackingMode)
+
+            val tx = migratedDb.transactionDao().getTransactionById(91L)
+            assertEquals("annual bonus", tx?.notes)
+
+            migratedDb.goalAllocationDao().insertAllocation(
+                com.varsel.expensetracker.data.local.entity.GoalAllocationEntity(
+                    goalId = 5L,
+                    transactionId = 91L,
+                    allocatedAmount = 12000.0
+                )
+            )
+            assertEquals(1, migratedDb.goalAllocationDao().getAllAllocationsList().size)
+
+            migratedDb.budgetDao().deleteBudgetById(5L)
+            assertEquals(0, migratedDb.goalAllocationDao().getAllAllocationsList().size)
         } finally {
             migratedDb.close()
         }
