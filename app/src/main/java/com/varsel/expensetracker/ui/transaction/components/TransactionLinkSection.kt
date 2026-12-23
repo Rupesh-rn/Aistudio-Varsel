@@ -1,5 +1,10 @@
 package com.varsel.expensetracker.ui.transaction.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -131,83 +137,18 @@ fun TransactionLinkSection(
             }
         }
 
-        // Summary Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            )
+        // Compact 1-line summary + slim progress bar (shown only when linked)
+        AnimatedVisibility(
+            visible = allocations.isNotEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Total Transaction Amount:",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "₹%,.2f".format(totalTransactionAmount),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Allocated to Events:",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "₹%,.2f".format(totalAllocatedAmount),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Remaining Unallocated:",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (remainingUnallocatedAmount > 0.01) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline
-                    )
-                    Text(
-                        text = "₹%,.2f".format(remainingUnallocatedAmount),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (remainingUnallocatedAmount > 0.01) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline
-                    )
-                }
-
-                if (totalTransactionAmount > 0.0) {
-                    val progress = (totalAllocatedAmount / totalTransactionAmount).toFloat().coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape)
-                            .padding(top = 2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                }
-            }
+            CompactAllocationProgressBar(
+                allocatedAmount = totalAllocatedAmount,
+                remainingAmount = remainingUnallocatedAmount,
+                totalAmount = totalTransactionAmount,
+                accentColor = MaterialTheme.colorScheme.primary
+            )
         }
 
         // Error message if any
@@ -241,32 +182,36 @@ fun TransactionLinkSection(
                 OutlinedButton(
                     onClick = onShowAllocateExisting,
                     enabled = !isSavingGroup && remainingUnallocatedAmount > 0.009,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Link,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Link Existing")
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Link Existing", fontWeight = FontWeight.SemiBold)
                 }
             }
 
             Button(
                 onClick = onShowCreateFinancialEvent,
                 enabled = !isSavingGroup && remainingUnallocatedAmount > 0.009,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("New Event")
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("New Event", fontWeight = FontWeight.SemiBold)
             }
         }
 

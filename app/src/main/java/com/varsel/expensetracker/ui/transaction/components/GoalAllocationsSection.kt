@@ -1,7 +1,11 @@
 package com.varsel.expensetracker.ui.transaction.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,111 +108,35 @@ fun GoalAllocationsSection(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-        }
-
-        // Summary Strip: Total / Allocated / Remaining + Slim Progress Bar
-        val totalAllocatedAllLegs = summary.allocatedOnThisTransaction + summary.allocatedOnPairedTransferLeg
-        val progressRatio = if (summary.totalTransactionAmount > 0.0) {
-            (totalAllocatedAllLegs / summary.totalTransactionAmount).toFloat().coerceIn(0f, 1f)
-        } else 0f
-
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+            if (allocations.isNotEmpty()) {
+                Surface(
+                    color = goalGreen.copy(alpha = 0.14f),
+                    shape = CircleShape
                 ) {
                     Text(
-                        text = "Transaction Amount:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = BudgetCalculator.formatCurrency(summary.totalTransactionAmount),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        text = "${allocations.size} linked",
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = goalGreen,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Allocated to Goals:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = goalGreen
-                    )
-                    Text(
-                        text = BudgetCalculator.formatCurrency(summary.allocatedOnThisTransaction),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
-                        color = goalGreen
-                    )
-                }
-
-                if (summary.hasPairedTransferAllocations) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "On Paired Transfer Leg:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFB45309)
-                        )
-                        Text(
-                            text = BudgetCalculator.formatCurrency(summary.allocatedOnPairedTransferLeg),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFB45309)
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Remaining Available:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = BudgetCalculator.formatCurrency(summary.remainingAvailable),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                ) {
-                    if (progressRatio > 0.005f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progressRatio)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(goalGreen)
-                        )
-                    }
                 }
             }
+        }
+
+        // Compact 1-line summary + slim progress bar (shown only when linked or paired leg is allocated)
+        val totalAllocatedAllLegs = summary.allocatedOnThisTransaction + summary.allocatedOnPairedTransferLeg
+        AnimatedVisibility(
+            visible = allocations.isNotEmpty() || summary.hasPairedTransferAllocations,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            CompactAllocationProgressBar(
+                allocatedAmount = totalAllocatedAllLegs,
+                remainingAmount = summary.remainingAvailable,
+                totalAmount = summary.totalTransactionAmount,
+                accentColor = goalGreen
+            )
         }
 
         // Paired transfer safeguard banner
