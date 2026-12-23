@@ -33,7 +33,7 @@ import com.varsel.expensetracker.ui.loan.LoansScreen
 import com.varsel.expensetracker.ui.loan.add_edit.AddEditLoanScreen
 import com.varsel.expensetracker.ui.loan.detail.LoanDetailScreen
 import com.varsel.expensetracker.ui.more.MoreScreen
-import com.varsel.expensetracker.ui.more.SettingsDetailScreen
+import com.varsel.expensetracker.ui.category.CategoryTab
 import com.varsel.expensetracker.ui.quality.QualityDashboardScreen
 import com.varsel.expensetracker.ui.recurring.RecurringSubscriptionsScreen
 import com.varsel.expensetracker.ui.reports.ReportsScreen
@@ -379,7 +379,7 @@ composable(AppDestination.Reports.route) {
                     navController.navigate("categories")
                 },
                 onLearningRulesClick = {
-                    navController.navigate("learning_rules")
+                    navController.navigate("categories?tab=rules")
                 },
                 onAppearanceClick = {
                     navController.navigate("appearance")
@@ -493,10 +493,19 @@ composable(AppDestination.Reports.route) {
             )
         }
 
-        composable("categories") {
-
+        composable(
+            route = "categories?tab={tab}",
+            arguments = listOf(
+                navArgument("tab") {
+                    type = NavType.StringType
+                    defaultValue = "expenses"
+                }
+            )
+        ) { backStackEntry ->
+            val initialTab = CategoryTab.fromRouteArg(backStackEntry.arguments?.getString("tab"))
             CategoryScreen(
                 viewModel = hiltViewModel(),
+                initialTab = initialTab,
                 onBackClick = {
                     navController.popBackStack()
                 }
@@ -529,11 +538,12 @@ composable(AppDestination.Reports.route) {
         }
 
         composable("learning_rules") {
-
-            SettingsDetailScreen(
-                title = "Learning Rules",
-                description = "View and manage the rules that help Varsel automatically categorize your transactions.",
-                icon = Icons.Outlined.AutoAwesome
+            CategoryScreen(
+                viewModel = hiltViewModel(),
+                initialTab = CategoryTab.RULES,
+                onBackClick = {
+                    navController.popBackStack()
+                }
             )
         }
 

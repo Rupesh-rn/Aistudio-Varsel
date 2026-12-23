@@ -2,10 +2,14 @@ package com.varsel.expensetracker.ui.category
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.varsel.expensetracker.category.RuleApplicationMatcher
 import com.varsel.expensetracker.data.local.dao.CategoryDao
 import com.varsel.expensetracker.data.local.dao.CustomRuleDao
+import com.varsel.expensetracker.data.local.dao.TransactionDao
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.local.entity.CustomRuleEntity
+import com.varsel.expensetracker.data.local.entity.TransactionEntity
+import com.varsel.expensetracker.data.repository.CustomRuleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +23,30 @@ import javax.inject.Inject
 enum class CategoryTab {
     EXPENSES,
     INCOME,
-    RULES
+    RULES;
+
+    companion object {
+        fun fromRouteArg(raw: String?): CategoryTab {
+            return when (raw?.trim()?.lowercase()) {
+                "income" -> INCOME
+                "rules", "learning_rules" -> RULES
+                else -> EXPENSES
+            }
+        }
+    }
+}
+
+data class RuleApplyPreviewState(
+    val targetRule: CustomRuleEntity? = null,
+    val isAllRules: Boolean = false,
+    val isScanning: Boolean = false,
+    val isApplying: Boolean = false,
+    val uncategorizedOnly: Boolean = true,
+    val allUpdates: List<TransactionEntity> = emptyList(),
+    val uncategorizedUpdates: List<TransactionEntity> = emptyList()
+) {
+    val activeUpdates: List<TransactionEntity>
+        get() = if (uncategorizedOnly) uncategorizedUpdates else allUpdates
 }
 
 data class CategoryUiState(
@@ -27,43 +54,65 @@ data class CategoryUiState(
     val expenseCategories: List<CategoryEntity> = emptyList(),
     val incomeCategories: List<CategoryEntity> = emptyList(),
     val customRules: List<CustomRuleEntity> = emptyList(),
+    val totalExpenseCount: Int = 0,
+    val totalIncomeCount: Int = 0,
+    val totalRuleCount: Int = 0,
     val selectedTab: CategoryTab = CategoryTab.EXPENSES,
     val searchQuery: String = "",
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val applyPreview: RuleApplyPreviewState? = null,
+    val feedbackMessage: String? = null
 )
 
 @HiltViewModel
 class CategoryViewModel @Inject constructor(
     private val categoryDao: CategoryDao,
-    private val customRuleDao: CustomRuleDao
+    private val customRuleDao: CustomRuleDao,
+    private val customRuleRepository: CustomRuleRepository,
+    private val transactionDao: TransactionDao
 ) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow(CategoryTab.EXPENSES)
     private val _searchQuery = MutableStateFlow("")
+    private val _applyPreview = MutableStateFlow<RuleApplyPreviewState?>(null)
+    private val _feedbackMessage = MutableStateFlow<String?>(null)
+
+    private data class ExtraUiState(
+        val selectedTab: CategoryTab,
+        val searchQuery: String,
+        val applyPreview: RuleApplyPreviewState?,
+        val feedbackMessage: String?
+    )
 
     val uiState: StateFlow<CategoryUiState> = combine(
         categoryDao.getAllCategories(),
         customRuleDao.getAllRules(),
-        _selectedTab,
-        _searchQuery
-    ) { categories, rules, selectedTab, searchQuery ->
-        val query = searchQuery.trim().lowercase()
+        combine(_selectedTab, _searchQuery, _applyPreview, _feedbackMessage, ::ExtraUiState)
+    ) { categories, rules, extra ->
+        val query = extra.searchQuery.trim().lowercase()
 
-        val filteredCategories = if (query.isBlank()) {
-            categories
+        val allExpenses = categories.filter {
+            it.type.equals("EXPENSE", ignoreCase = true) || it.type.equals("BOTH", ignoreCase = true)
+        }
+        val allIncome = categories.filter {
+            it.type.equals("INCOME", ignoreCase = true) || it.type.equals("BOTH", ignoreCase = true)
+        }
+
+        val filteredExpenses = if (query.isBlank()) {
+            allExpenses
         } else {
-            categories.filter {
+            allExpenses.filter {
                 it.name.lowercase().contains(query) || it.keywords.lowercase().contains(query)
             }
         }
 
-        val expenses = filteredCategories.filter {
-            it.type.equals("EXPENSE", ignoreCase = true) || it.type.equals("BOTH", ignoreCase = true)
-        }
-
-        val income = filteredCategories.filter {
-            it.type.equals("INCOME", ignoreCase = true) || it.type.equals("BOTH", ignoreCase = true)
+        val filteredIncome = if (query.isBlank()) {
+            allIncome
+        } else {
+            allIncome.filter {
+                it.name.lowercase().contains(query) || it.keywords.lowercase().contains(query)
+            }
         }
 
         val filteredRules = if (query.isBlank()) {
@@ -71,19 +120,24 @@ class CategoryViewModel @Inject constructor(
         } else {
             rules.filter {
                 it.pattern.lowercase().contains(query) ||
-                it.displayDescription.lowercase().contains(query) ||
-                it.categoryName.lowercase().contains(query)
+                    it.displayDescription.lowercase().contains(query) ||
+                    it.categoryName.lowercase().contains(query)
             }
         }
 
         CategoryUiState(
             allCategories = categories,
-            expenseCategories = expenses,
-            incomeCategories = income,
+            expenseCategories = filteredExpenses,
+            incomeCategories = filteredIncome,
             customRules = filteredRules,
-            selectedTab = selectedTab,
-            searchQuery = searchQuery,
-            isLoading = false
+            totalExpenseCount = allExpenses.size,
+            totalIncomeCount = allIncome.size,
+            totalRuleCount = rules.size,
+            selectedTab = extra.selectedTab,
+            searchQuery = extra.searchQuery,
+            isLoading = false,
+            applyPreview = extra.applyPreview,
+            feedbackMessage = extra.feedbackMessage
         )
     }.stateIn(
         scope = viewModelScope,
@@ -97,6 +151,10 @@ class CategoryViewModel @Inject constructor(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
+    }
+
+    fun consumeFeedbackMessage() {
+        _feedbackMessage.value = null
     }
 
     fun saveCategory(
@@ -139,16 +197,53 @@ class CategoryViewModel @Inject constructor(
         categoryName: String
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            val rule = CustomRuleEntity(
-                id = id,
-                pattern = merchantPattern.trim().uppercase(),
-                displayDescription = displayDescription.trim().ifBlank { merchantPattern.trim() },
-                categoryName = categoryName.trim()
-            )
+            val normalizedPattern = CustomRuleRepository.normalizePattern(merchantPattern)
+            if (normalizedPattern.isBlank()) return@launch
+            val cleanedDisplay = displayDescription.trim().ifBlank { merchantPattern.trim() }
+            val cleanedCategory = categoryName.trim()
+
             if (id == 0L) {
-                customRuleDao.insertCustomRule(rule)
+                val existed = customRuleRepository.findRule(normalizedPattern) != null
+                customRuleRepository.saveRule(
+                    pattern = normalizedPattern,
+                    displayDescription = cleanedDisplay,
+                    categoryName = cleanedCategory
+                )
+                _feedbackMessage.value = if (existed) {
+                    "Updated existing rule for \"$normalizedPattern\""
+                } else {
+                    "Smart rule saved for \"$normalizedPattern\""
+                }
             } else {
-                customRuleDao.updateRule(rule)
+                val conflict = customRuleDao.findRuleByPattern(normalizedPattern)
+                if (conflict != null && conflict.id != id) {
+                    customRuleDao.deleteRule(
+                        CustomRuleEntity(
+                            id = id,
+                            pattern = "",
+                            displayDescription = "",
+                            categoryName = ""
+                        )
+                    )
+                    customRuleDao.updateRule(
+                        conflict.copy(
+                            pattern = normalizedPattern,
+                            displayDescription = cleanedDisplay,
+                            categoryName = cleanedCategory
+                        )
+                    )
+                    _feedbackMessage.value = "Merged rule into existing pattern \"$normalizedPattern\""
+                } else {
+                    customRuleDao.updateRule(
+                        CustomRuleEntity(
+                            id = id,
+                            pattern = normalizedPattern,
+                            displayDescription = cleanedDisplay,
+                            categoryName = cleanedCategory
+                        )
+                    )
+                    _feedbackMessage.value = "Smart rule updated for \"$normalizedPattern\""
+                }
             }
         }
     }
@@ -156,7 +251,79 @@ class CategoryViewModel @Inject constructor(
     fun deleteCustomRule(rule: CustomRuleEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             customRuleDao.deleteRule(rule)
+            _feedbackMessage.value = "Deleted rule for \"${rule.pattern}\""
+        }
+    }
+
+    fun previewApplyRule(rule: CustomRuleEntity) {
+        _applyPreview.value = RuleApplyPreviewState(
+            targetRule = rule,
+            isAllRules = false,
+            isScanning = true,
+            uncategorizedOnly = true
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            val transactions = transactionDao.getAllTransactionsList()
+            val plan = RuleApplicationMatcher.buildUpdatePlan(transactions, listOf(rule))
+            _applyPreview.value = _applyPreview.value?.copy(
+                isScanning = false,
+                allUpdates = plan.allUpdates,
+                uncategorizedUpdates = plan.uncategorizedOnlyUpdates,
+                uncategorizedOnly = plan.uncategorizedOnlyUpdates.isNotEmpty() || plan.allUpdates.isEmpty()
+            )
+        }
+    }
+
+    fun previewApplyAllRules() {
+        _applyPreview.value = RuleApplyPreviewState(
+            targetRule = null,
+            isAllRules = true,
+            isScanning = true,
+            uncategorizedOnly = true
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            val rules = customRuleDao.getAllRulesList()
+            val transactions = transactionDao.getAllTransactionsList()
+            val plan = RuleApplicationMatcher.buildUpdatePlan(transactions, rules)
+            _applyPreview.value = _applyPreview.value?.copy(
+                isScanning = false,
+                allUpdates = plan.allUpdates,
+                uncategorizedUpdates = plan.uncategorizedOnlyUpdates,
+                uncategorizedOnly = plan.uncategorizedOnlyUpdates.isNotEmpty() || plan.allUpdates.isEmpty()
+            )
+        }
+    }
+
+    fun setApplyUncategorizedOnly(only: Boolean) {
+        _applyPreview.value = _applyPreview.value?.copy(uncategorizedOnly = only)
+    }
+
+    fun dismissApplyDialog() {
+        _applyPreview.value = null
+    }
+
+    fun confirmApplyRules() {
+        val current = _applyPreview.value ?: return
+        val updates = current.activeUpdates
+        if (updates.isEmpty() || current.isApplying) {
+            _applyPreview.value = null
+            return
+        }
+        _applyPreview.value = current.copy(isApplying = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                transactionDao.updateTransactions(updates)
+                val count = updates.size
+                _feedbackMessage.value = if (count == 1) {
+                    "Updated 1 transaction"
+                } else {
+                    "Updated $count transactions"
+                }
+            } catch (e: Exception) {
+                _feedbackMessage.value = "Couldn't apply rules: ${e.message ?: "unexpected error"}"
+            } finally {
+                _applyPreview.value = null
+            }
         }
     }
 }
-

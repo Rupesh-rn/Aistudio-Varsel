@@ -94,8 +94,8 @@ fun MoreScreen(
                 add(
                     MoreToolItem(
                         route = "budgets",
-                        title = "Budgets",
-                        caption = "Limits & targets",
+                        title = "Budgets & Goals",
+                        caption = "Limits & saving goals",
                         icon = Icons.Outlined.PieChart,
                         onClick = onBudgetsClick
                     )

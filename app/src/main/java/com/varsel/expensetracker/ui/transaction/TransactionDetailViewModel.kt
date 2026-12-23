@@ -66,6 +66,9 @@ class TransactionDetailViewModel @Inject constructor(
     private val _saveCompleted = MutableStateFlow(false)
     val saveCompleted: StateFlow<Boolean> = _saveCompleted.asStateFlow()
 
+    private val _ruleSavedFeedback = MutableStateFlow<String?>(null)
+    val ruleSavedFeedback: StateFlow<String?> = _ruleSavedFeedback.asStateFlow()
+
     private var transactionObservationJob: Job? = null
 
     //--------------------------------------------------
@@ -927,11 +930,15 @@ class TransactionDetailViewModel @Inject constructor(
                     current.transaction.description != current.editableDescription ||
                     current.transaction.category != current.selectedCategory
                 )) {
+                    val normalizedPattern = CustomRuleRepository.normalizePattern(current.transaction.description)
                     customRuleRepository.saveRule(
-                        pattern = current.transaction.description,
+                        pattern = normalizedPattern,
                         displayDescription = current.editableDescription,
                         categoryName = current.selectedCategory
                     )
+                    if (normalizedPattern.isNotBlank()) {
+                        _ruleSavedFeedback.value = "Smart rule saved for \"$normalizedPattern\""
+                    }
                 }
 
                 transactionRepository.updateTransaction(updatedTransaction)
@@ -1015,5 +1022,9 @@ class TransactionDetailViewModel @Inject constructor(
 
     fun consumeSaveCompleted() {
         _saveCompleted.value = false
+    }
+
+    fun consumeRuleSavedFeedback() {
+        _ruleSavedFeedback.value = null
     }
 }

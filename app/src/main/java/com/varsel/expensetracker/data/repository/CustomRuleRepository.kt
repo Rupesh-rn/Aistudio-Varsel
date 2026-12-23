@@ -93,13 +93,12 @@ class CustomRuleRepository @Inject constructor(
     //--------------------------------------------------
 
     suspend fun findRule(
-
         pattern: String
-
     ): CustomRuleEntity? {
-
-        return customRuleDao.findRuleByPattern(pattern)
-
+        val normalized = normalizePattern(pattern)
+        if (normalized.isBlank()) return null
+        return customRuleDao.findRuleByPattern(normalized)
+            ?: customRuleDao.findRuleByPattern(pattern.trim())
     }
 
     //--------------------------------------------------
@@ -107,29 +106,34 @@ class CustomRuleRepository @Inject constructor(
     //--------------------------------------------------
 
     suspend fun saveRule(
-
         pattern: String,
-
         displayDescription: String,
-
         categoryName: String
-
     ) {
+        val normalized = normalizePattern(pattern)
+        if (normalized.isBlank()) return
+        val existing = customRuleDao.findRuleByPattern(normalized)
+            ?: customRuleDao.findRuleByPattern(pattern.trim())
+        val cleanedDisplay = displayDescription.trim().ifBlank { pattern.trim() }
+        val cleanedCategory = categoryName.trim()
 
-        customRuleDao.insertCustomRule(
-
-            CustomRuleEntity(
-
-                pattern = pattern,
-
-                displayDescription = displayDescription,
-
-                categoryName = categoryName
-
+        if (existing != null) {
+            customRuleDao.updateRule(
+                existing.copy(
+                    pattern = normalized,
+                    displayDescription = cleanedDisplay,
+                    categoryName = cleanedCategory
+                )
             )
-
-        )
-
+        } else {
+            customRuleDao.insertCustomRule(
+                CustomRuleEntity(
+                    pattern = normalized,
+                    displayDescription = cleanedDisplay,
+                    categoryName = cleanedCategory
+                )
+            )
+        }
     }
 
     //--------------------------------------------------
@@ -137,13 +141,12 @@ class CustomRuleRepository @Inject constructor(
     //--------------------------------------------------
 
     suspend fun deleteRule(
-
         rule: CustomRuleEntity
-
     ) {
-
         customRuleDao.deleteRule(rule)
-
     }
 
+    companion object {
+        fun normalizePattern(raw: String): String = raw.trim().uppercase()
+    }
 }

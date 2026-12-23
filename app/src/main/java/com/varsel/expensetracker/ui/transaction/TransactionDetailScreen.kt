@@ -68,6 +68,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,6 +103,8 @@ fun TransactionDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val saveCompleted by viewModel.saveCompleted.collectAsStateWithLifecycle()
+    val ruleSavedFeedback by viewModel.ruleSavedFeedback.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val scrollState = rememberScrollState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -132,6 +136,17 @@ fun TransactionDetailScreen(
             if (result == SnackbarResult.ActionPerformed) {
                 event.retryAction?.invoke()
             }
+        }
+    }
+
+    //--------------------------------------------------
+    // Show confirmation when a Smart Rule is saved
+    //--------------------------------------------------
+    LaunchedEffect(ruleSavedFeedback) {
+        val feedback = ruleSavedFeedback
+        if (!feedback.isNullOrBlank()) {
+            Toast.makeText(context, feedback, Toast.LENGTH_SHORT).show()
+            viewModel.consumeRuleSavedFeedback()
         }
     }
 

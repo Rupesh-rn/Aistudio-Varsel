@@ -39,9 +39,11 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SouthWest
 import androidx.compose.material.icons.filled.TrendingUp
@@ -53,6 +55,8 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -68,17 +72,22 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,9 +109,27 @@ import com.varsel.expensetracker.data.local.entity.CustomRuleEntity
 @Composable
 fun CategoryScreen(
     viewModel: CategoryViewModel,
+    initialTab: CategoryTab = CategoryTab.EXPENSES,
     onBackClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var appliedInitialTab by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(initialTab) {
+        if (!appliedInitialTab) {
+            viewModel.selectTab(initialTab)
+            appliedInitialTab = true
+        }
+    }
+
+    LaunchedEffect(uiState.feedbackMessage) {
+        val message = uiState.feedbackMessage
+        if (!message.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.consumeFeedbackMessage()
+        }
+    }
 
     // Dialog States
     var showCategoryDialog by remember { mutableStateOf(false) }
@@ -116,6 +143,7 @@ fun CategoryScreen(
     var ruleToDelete by remember { mutableStateOf<CustomRuleEntity?>(null) }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -188,7 +216,7 @@ fun CategoryScreen(
             ) {
                 SummaryMetricChip(
                     title = "Expense",
-                    count = uiState.expenseCategories.size,
+                    count = uiState.totalExpenseCount,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.weight(1f),
                     selected = uiState.selectedTab == CategoryTab.EXPENSES,
@@ -196,7 +224,7 @@ fun CategoryScreen(
                 )
                 SummaryMetricChip(
                     title = "Income",
-                    count = uiState.incomeCategories.size,
+                    count = uiState.totalIncomeCount,
                     color = Color(0xFF2E7D32),
                     modifier = Modifier.weight(1f),
                     selected = uiState.selectedTab == CategoryTab.INCOME,
@@ -204,7 +232,7 @@ fun CategoryScreen(
                 )
                 SummaryMetricChip(
                     title = "Rules",
-                    count = uiState.customRules.size,
+                    count = uiState.totalRuleCount,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                     selected = uiState.selectedTab == CategoryTab.RULES,
@@ -298,8 +326,11 @@ fun CategoryScreen(
                 CategoryTab.RULES -> {
                     CustomRulesListView(
                         rules = uiState.customRules,
+                        totalRuleCount = uiState.totalRuleCount,
                         categories = uiState.allCategories,
                         emptyMessage = if (uiState.searchQuery.isBlank()) "No smart rules created yet." else "No matching smart rules.",
+                        onApplyAll = { viewModel.previewApplyAllRules() },
+                        onApplyRule = { viewModel.previewApplyRule(it) },
                         onEdit = {
                             editingRule = it
                             showRuleDialog = true
@@ -413,6 +444,16 @@ fun CategoryScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    // Apply Rule(s) to Past Transactions Dialog
+    uiState.applyPreview?.let { preview ->
+        ApplyRulesConfirmDialog(
+            preview = preview,
+            onToggleUncategorizedOnly = viewModel::setApplyUncategorizedOnly,
+            onConfirm = viewModel::confirmApplyRules,
+            onDismiss = viewModel::dismissApplyDialog
         )
     }
 }
@@ -651,11 +692,15 @@ private fun CategoryListView(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomRulesListView(
     rules: List<CustomRuleEntity>,
+    totalRuleCount: Int,
     categories: List<CategoryEntity>,
     emptyMessage: String,
+    onApplyAll: () -> Unit,
+    onApplyRule: (CustomRuleEntity) -> Unit,
     onEdit: (CustomRuleEntity) -> Unit,
     onDelete: (CustomRuleEntity) -> Unit
 ) {
@@ -689,6 +734,43 @@ private fun CustomRulesListView(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (totalRuleCount > 0) {
+                item(key = "apply_all_rules_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Match past imports anytime",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = onApplyAll,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("apply_all_rules_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DoneAll,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Apply All",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+                }
+            }
+
             items(rules, key = { it.id }) { rule ->
                 val matchedCategory = categories.firstOrNull { it.name.equals(rule.categoryName, ignoreCase = true) }
                 val categoryColor = matchedCategory?.colorHex?.let {
@@ -707,101 +789,126 @@ private fun CustomRulesListView(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoFixHigh,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
-                                ) {
-                                    Text(
-                                        text = rule.pattern,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "→",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Icon(
+                                    imageVector = Icons.Default.AutoFixHigh,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = categoryColor.copy(alpha = 0.15f)
-                                ) {
-                                    Text(
-                                        text = rule.categoryName,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = categoryColor
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
                             }
 
-                            if (rule.displayDescription.isNotBlank() && rule.displayDescription != rule.pattern) {
-                                Text(
-                                    text = "Display Name: ${rule.displayDescription}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            text = rule.pattern,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "→",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = categoryColor.copy(alpha = 0.15f)
+                                    ) {
+                                        Text(
+                                            text = rule.categoryName,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = categoryColor
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+
+                                if (rule.displayDescription.isNotBlank() && rule.displayDescription != rule.pattern) {
+                                    Text(
+                                        text = "Display Name: ${rule.displayDescription}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(
-                                onClick = { onEdit(rule) },
-                                modifier = Modifier.size(36.dp)
+                            TextButton(
+                                onClick = { onApplyRule(rule) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("apply_rule_${rule.id}_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Edit rule",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Apply to past",
+                                    style = MaterialTheme.typography.labelMedium
                                 )
                             }
-                            IconButton(
-                                onClick = { onDelete(rule) },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Delete rule",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
-                                )
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onEdit(rule) },
+                                    modifier = Modifier.testTag("edit_rule_${rule.id}_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Edit rule",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDelete(rule) },
+                                    modifier = Modifier.testTag("delete_rule_${rule.id}_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete rule",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -809,6 +916,120 @@ private fun CustomRulesListView(
             }
         }
     }
+}
+
+@Composable
+private fun ApplyRulesConfirmDialog(
+    preview: RuleApplyPreviewState,
+    onToggleUncategorizedOnly: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val activeCount = preview.activeUpdates.size
+    val totalCount = preview.allUpdates.size
+    val uncategorizedCount = preview.uncategorizedUpdates.size
+    val targetLabel = if (preview.isAllRules) {
+        "Apply All Smart Rules"
+    } else {
+        "Apply \"${preview.targetRule?.pattern.orEmpty()}\""
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!preview.isApplying) onDismiss() },
+        title = { Text(targetLabel) },
+        text = {
+            if (preview.isScanning) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(vertical = 8.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Text(
+                        text = "Checking existing transactions…",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            } else if (totalCount == 0) {
+                Text(
+                    text = "All matching transactions are already up to date.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val summaryText = if (preview.isAllRules) {
+                        "Update $activeCount existing transaction${if (activeCount == 1) "" else "s"} with matching Smart Rules?"
+                    } else {
+                        val rule = preview.targetRule
+                        "Update $activeCount existing transaction${if (activeCount == 1) "" else "s"} to ${rule?.categoryName.orEmpty()} · ${rule?.displayDescription.orEmpty()}?"
+                    }
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "Only descriptions and categories are updated. Amounts, dates, notes, roles, and links stay untouched.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { onToggleUncategorizedOnly(!preview.uncategorizedOnly) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = preview.uncategorizedOnly,
+                            onCheckedChange = onToggleUncategorizedOnly
+                        )
+                        Column {
+                            Text(
+                                text = "Uncategorized only ($uncategorizedCount)",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "Turn off to update all $totalCount matching rows",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!preview.isScanning && totalCount > 0) {
+                Button(
+                    onClick = onConfirm,
+                    enabled = activeCount > 0 && !preview.isApplying,
+                    modifier = Modifier.testTag("confirm_apply_rules_button")
+                ) {
+                    if (preview.isApplying) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Text(if (activeCount == 1) "Update 1" else "Update $activeCount")
+                    }
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text("Done")
+                }
+            }
+        },
+        dismissButton = {
+            if (!preview.isScanning && totalCount > 0) {
+                TextButton(onClick = onDismiss, enabled = !preview.isApplying) {
+                    Text("Cancel")
+                }
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -907,19 +1128,36 @@ private fun AddEditCategoryDialog(
                     )
 
                     // Icon Selector
-                    Text(
-                        text = "Choose Icon",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-                    )
+                    val selectedIconOption = CategoryIconCatalog.availableIcons.firstOrNull {
+                        it.key.equals(selectedIconKey, ignoreCase = true)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Choose Icon",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        if (selectedIconOption != null) {
+                            Text(
+                                text = selectedIconOption.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(6),
+                        columns = GridCells.Fixed(5),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(130.dp),
+                            .height(210.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(CategoryIconCatalog.availableIcons) { iconOption ->
+                        items(CategoryIconCatalog.availableIcons, key = { it.key }) { iconOption ->
                             val isSelected = selectedIconKey.equals(iconOption.key, ignoreCase = true)
                             val parsedColor = try {
                                 Color(android.graphics.Color.parseColor(selectedColorHex))
@@ -929,8 +1167,9 @@ private fun AddEditCategoryDialog(
 
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .minimumInteractiveComponentSize()
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         if (isSelected) parsedColor.copy(alpha = 0.2f)
                                         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -938,16 +1177,17 @@ private fun AddEditCategoryDialog(
                                     .border(
                                         width = if (isSelected) 2.dp else 0.dp,
                                         color = if (isSelected) parsedColor else Color.Transparent,
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = RoundedCornerShape(12.dp)
                                     )
-                                    .clickable { selectedIconKey = iconOption.key },
+                                    .clickable { selectedIconKey = iconOption.key }
+                                    .testTag("icon_option_${iconOption.key}"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = iconOption.icon,
                                     contentDescription = iconOption.label,
                                     tint = if (isSelected) parsedColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }

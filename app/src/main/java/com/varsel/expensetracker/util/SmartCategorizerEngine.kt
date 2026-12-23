@@ -18,43 +18,15 @@ class SmartCategorizerEngine @Inject constructor(
 
         try {
             if (customRuleDao != null) {
-                val rules = try {
-                    customRuleDao.getAllRules().first()
-                } catch (e: Exception) {
-                    @Suppress("UNCHECKED_CAST")
-                    customRuleDao.getAllRules() as? List<Any> ?: emptyList()
-                }
-
+                val rules = customRuleDao.getAllRules().first()
                 for (rule in rules) {
-                    val ruleClass = rule!!::class.java
-
-                    val keyword = try {
-                        (ruleClass.methods.find { 
-                            it.name.equals("getPattern", ignoreCase = true) || 
-                            it.name.equals("getKeyword", ignoreCase = true) 
-                        }?.invoke(rule) as? String) ?: ""
-                    } catch (e: Exception) { "" }
-
-                    val ruleName = try {
-                        (ruleClass.methods.find { 
-                            it.name.equals("getName", ignoreCase = true) || 
-                            it.name.equals("getDisplayName", ignoreCase = true) 
-                        }?.invoke(rule) as? String) ?: ""
-                    } catch (e: Exception) { "" }
-
-                    val ruleCategory = try {
-                        (ruleClass.methods.find { 
-                            it.name.equals("getCategory", ignoreCase = true) || 
-                            it.name.equals("getCategoryName", ignoreCase = true) 
-                        }?.invoke(rule) as? String) ?: ""
-                    } catch (e: Exception) { "" }
-
+                    val keyword = rule.pattern.trim()
                     if (keyword.isNotBlank()) {
                         val regex = Regex("\\b${Regex.escape(keyword.uppercase())}\\b")
                         if (regex.containsMatchIn(upperDesc)) {
                             return@withContext SmartDetails(
-                                displayName = if (ruleName.isNotBlank()) ruleName else keyword,
-                                category = if (ruleCategory.isNotBlank()) ruleCategory else "Uncategorized"
+                                displayName = rule.displayDescription.ifBlank { keyword },
+                                category = rule.categoryName.ifBlank { "Uncategorized" }
                             )
                         }
                     }
