@@ -37,6 +37,21 @@ object DatabaseModule {
         return com.varsel.expensetracker.security.SecurePassphraseManager.getOrGeneratePassphrase(context)
     }
 
+    internal fun createOpenHelperFactory(passphrase: ByteArray): SupportOpenHelperFactory {
+        // CRITICAL: Use the 4-arg constructor with minimumSupportedVersion = 0.
+        // In sqlcipher-android 4.5.4, the 1-arg constructor triggers SupportHelper's
+        // 4-arg constructor, which mistakenly sets mMinimumSupportedVersion to the
+        // target DB version (callback.version). That causes SQLiteOpenHelper to call
+        // deleteDatabase() on every older schema (oldVersion < newVersion) and recreate
+        // an empty DB instead of invoking Room's onUpgrade() migrations.
+        return SupportOpenHelperFactory(
+            passphrase.copyOf(),
+            null,
+            false,
+            0
+        )
+    }
+
     @Provides
     @Singleton
     fun provideAppDatabase(
@@ -45,10 +60,7 @@ object DatabaseModule {
         categoryDaoProvider: Provider<CategoryDao>
     ): AppDatabase {
 
-        val factory =
-            SupportOpenHelperFactory(
-                passphrase.copyOf()
-            )
+        val factory = createOpenHelperFactory(passphrase)
 
         return Room.databaseBuilder(
             context,
