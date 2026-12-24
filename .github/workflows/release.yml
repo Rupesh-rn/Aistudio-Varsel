@@ -16,7 +16,7 @@ jobs:
       # Checkout
       # ----------------------------------------------------------------------
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # ----------------------------------------------------------------------
       # Read Central Version Configuration (version.properties)
@@ -32,6 +32,10 @@ jobs:
           MAJOR=$(grep -E '^VERSION_MAJOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
           MINOR=$(grep -E '^VERSION_MINOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
           PATCH=$(grep -E '^VERSION_PATCH=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          if [[ ! "$MAJOR" =~ ^[0-9]+$ || ! "$MINOR" =~ ^[0-9]+$ || ! "$PATCH" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: Invalid version values in version.properties."
+            exit 1
+          fi
           VERSION_NAME="${MAJOR}.${MINOR}.${PATCH}"
           VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
 
@@ -44,7 +48,7 @@ jobs:
       # Java
       # ----------------------------------------------------------------------
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -56,7 +60,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # ----------------------------------------------------------------------
       # Restore release keystore
@@ -178,7 +182,7 @@ jobs:
       # Create GitHub Release
       # ----------------------------------------------------------------------
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: "${{ steps.version.outputs.tag_name }}"
           name: "Varsel ${{ steps.version.outputs.tag_name }} (Build ${{ steps.version.outputs.version_code }})"
