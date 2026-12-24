@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
@@ -36,7 +35,11 @@ require(computedVersionCode > 6) {
 
 android {
     namespace = "com.varsel.expensetracker"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.varsel.expensetracker"
@@ -127,26 +130,27 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-
-        freeCompilerArgs += listOf(
-            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
-            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi"
-        )
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
     }
 
     sourceSets {
-        getByName("test").assets.srcDir("$projectDir/schemas")
+        getByName("test").assets.directories.add("$projectDir/schemas")
     }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        freeCompilerArgs.addAll(
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi"
+        )
     }
 }
 
@@ -191,11 +195,13 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 
     // SQLCipher for encrypted Room DB
+    implementation(libs.androidx.sqlite)
     implementation(libs.sqlcipher.android)
 
     // Navigation & Hilt Integration for Compose
-    implementation("androidx.navigation:navigation-compose:2.8.0")
-    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
 
     // Compose Material Icons Extended
     implementation("androidx.compose.material:material-icons-extended")

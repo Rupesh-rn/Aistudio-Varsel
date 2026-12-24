@@ -38,8 +38,11 @@ fun SubscriptionReviewSheet(
     onEditItem: (RecurringItem) -> Unit,
     onConfirmPriceHike: (RecurringItem, Double) -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         dragHandle = { BottomSheetDefaults.DragHandle() },
         containerColor = MaterialTheme.colorScheme.surface
     ) {

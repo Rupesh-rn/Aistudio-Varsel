@@ -38,12 +38,11 @@ object DatabaseModule {
     }
 
     internal fun createOpenHelperFactory(passphrase: ByteArray): SupportOpenHelperFactory {
-        // CRITICAL: Use the 4-arg constructor with minimumSupportedVersion = 0.
-        // In sqlcipher-android 4.5.4, the 1-arg constructor triggers SupportHelper's
-        // 4-arg constructor, which mistakenly sets mMinimumSupportedVersion to the
-        // target DB version (callback.version). That causes SQLiteOpenHelper to call
-        // deleteDatabase() on every older schema (oldVersion < newVersion) and recreate
-        // an empty DB instead of invoking Room's onUpgrade() migrations.
+        // CRITICAL: Keep the explicit 4-arg constructor with minimumSupportedVersion = 0.
+        // In legacy sqlcipher-android 4.5.4, the 1-arg constructor mistakenly set
+        // mMinimumSupportedVersion to callback.version, wiping older schemas via
+        // deleteDatabase() instead of running Room's onUpgrade() migrations.
+        // Fixed in newer releases (including 4.22.0), but kept explicit as a safety guard.
         return SupportOpenHelperFactory(
             passphrase.copyOf(),
             null,

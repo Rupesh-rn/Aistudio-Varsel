@@ -7,7 +7,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.varsel.expensetracker.data.local.AppDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,12 +49,13 @@ class DatabaseModuleTest {
     }
 
     @Test
-    fun `reproduces sqlcipher 4_5_4 1-arg factory trap where minimumSupportedVersion equals target version`() {
-        val buggyDefaultFactory = SupportOpenHelperFactory("test-passphrase".toByteArray())
-        val minSupportedVersion = readMinimumSupportedVersion(buggyDefaultFactory)
-        assertTrue(
-            "Expected sqlcipher-android 4.5.4 1-arg constructor to set mMinimumSupportedVersion == DATABASE_VERSION",
-            minSupportedVersion == AppDatabase.DATABASE_VERSION
+    fun `sqlcipher 4_22_0 1-arg factory defaults minimumSupportedVersion to 0`() {
+        val defaultFactory = SupportOpenHelperFactory("test-passphrase".toByteArray())
+        val minSupportedVersion = readMinimumSupportedVersion(defaultFactory)
+        assertEquals(
+            "Expected sqlcipher-android 4.22.0 1-arg constructor to default mMinimumSupportedVersion to 0",
+            0,
+            minSupportedVersion
         )
     }
 }
