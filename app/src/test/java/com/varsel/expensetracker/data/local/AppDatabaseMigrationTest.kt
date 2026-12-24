@@ -625,31 +625,37 @@ class AppDatabaseMigrationTest {
     @Test
     fun `migrate from v25 to v26 adds nullable spendingBucket on categories and preserves existing rows`() = runBlocking {
         val dbName = "migration_v25_to_26.db"
-        val schemaRelative = "schemas/com.varsel.expensetracker.data.local.AppDatabase/25.json"
-        val schemaFile = listOf(
-            File(schemaRelative),
-            File("app/$schemaRelative")
-        ).firstOrNull { it.exists() }
-        assertNotNull("Expected exported Room schema file at $schemaRelative", schemaFile)
-
-        val root = JSONObject(schemaFile!!.readText())
-        val entities = root.getJSONObject("database").getJSONArray("entities")
 
         createVersionedDatabase(dbName, startVersion = 25) { db ->
-            for (i in 0 until entities.length()) {
-                val entity = entities.getJSONObject(i)
-                val tableName = entity.getString("tableName")
-                val createSql = entity.getString("createSql").replace("${'$'}{TABLE_NAME}", tableName)
-                db.execSQL(createSql)
-                val indices = entity.optJSONArray("indices")
-                if (indices != null) {
-                    for (j in 0 until indices.length()) {
-                        val indexSql = indices.getJSONObject(j).getString("createSql")
-                            .replace("${'$'}{TABLE_NAME}", tableName)
-                        db.execSQL(indexSql)
-                    }
-                }
-            }
+            db.execSQL("CREATE TABLE IF NOT EXISTS `transactions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `amount` REAL NOT NULL, `type` TEXT NOT NULL, `description` TEXT NOT NULL, `category` TEXT NOT NULL, `dateTimestamp` INTEGER NOT NULL, `referenceNumber` TEXT, `transactionFingerprint` TEXT, `accountId` TEXT, `accountLast4` TEXT, `recurringItemId` INTEGER, `transactionLinkId` TEXT, `transferLinkId` TEXT, `role` TEXT NOT NULL, `bankName` TEXT, `rawDescription` TEXT, `notes` TEXT)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_amount` ON `transactions` (`amount`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_transferLinkId` ON `transactions` (`transferLinkId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_dateTimestamp` ON `transactions` (`dateTimestamp`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_referenceNumber` ON `transactions` (`referenceNumber`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_recurringItemId` ON `transactions` (`recurringItemId`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `categories` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `colorHex` TEXT NOT NULL, `iconName` TEXT NOT NULL, `budgetLimit` REAL NOT NULL, `keywords` TEXT NOT NULL, `type` TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `custom_rules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `pattern` TEXT NOT NULL, `displayDescription` TEXT NOT NULL, `categoryName` TEXT NOT NULL)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_rules_pattern` ON `custom_rules` (`pattern`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `statement_snapshots` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` TEXT, `accountLast4` TEXT, `statementStartDate` INTEGER, `statementEndDate` INTEGER, `openingBalance` REAL, `totalCredits` REAL, `totalDebits` REAL, `endingBalance` REAL, `importedAt` INTEGER NOT NULL, `bankName` TEXT, `ifscCode` TEXT)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `transaction_link_groups` (`transactionLinkId` TEXT NOT NULL, `groupName` TEXT NOT NULL, `category` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `isManuallySettled` INTEGER NOT NULL, `expectedReimbursement` REAL, PRIMARY KEY(`transactionLinkId`))")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `financial_event_allocations` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `transactionId` INTEGER NOT NULL, `transactionLinkId` TEXT NOT NULL, `allocatedAmount` REAL NOT NULL, `createdAt` INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_financial_event_allocations_transactionId` ON `financial_event_allocations` (`transactionId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_financial_event_allocations_transactionLinkId` ON `financial_event_allocations` (`transactionLinkId`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_financial_event_allocations_transactionId_transactionLinkId` ON `financial_event_allocations` (`transactionId`, `transactionLinkId`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `loan_accounts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `loanType` TEXT NOT NULL, `principal` REAL NOT NULL, `annualInterestRate` REAL NOT NULL, `emiAmount` REAL NOT NULL, `totalTenureMonths` INTEGER NOT NULL, `startDateTimestamp` INTEGER NOT NULL, `collateralOrNotes` TEXT, `status` TEXT NOT NULL, `linkedBankAccountId` TEXT, `bankAccountLast4` TEXT, `lenderName` TEXT, `loanAccountNumber` TEXT, `interestType` TEXT NOT NULL, `repaymentType` TEXT NOT NULL, `benchmarkRate` REAL, `spreadRate` REAL, `matchKeywords` TEXT, `autoLinkEnabled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `loan_payments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `loanId` INTEGER NOT NULL, `paymentDateTimestamp` INTEGER NOT NULL, `amount` REAL NOT NULL, `principalComponent` REAL NOT NULL, `interestComponent` REAL NOT NULL, `paymentType` TEXT NOT NULL, `linkedTransactionId` INTEGER, `notes` TEXT, `createdAt` INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_loan_payments_loanId` ON `loan_payments` (`loanId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_loan_payments_linkedTransactionId` ON `loan_payments` (`linkedTransactionId`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `budgets` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `categoryName` TEXT NOT NULL, `amount` REAL NOT NULL, `period` TEXT NOT NULL, `startDayOfMonth` INTEGER NOT NULL, `limitTotalType` TEXT NOT NULL, `spendingLimitType` TEXT NOT NULL, `budgetType` TEXT NOT NULL, `colorHex` TEXT, `iconName` TEXT, `createdAt` INTEGER NOT NULL, `matchKeywords` TEXT, `goalTrackingMode` TEXT, `targetDateMillis` INTEGER)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `recurring_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `notes` TEXT, `amount` REAL NOT NULL, `isVariableAmount` INTEGER NOT NULL, `type` TEXT NOT NULL, `frequency` TEXT NOT NULL, `startDateTimestamp` INTEGER NOT NULL, `nextOccurrenceTimestamp` INTEGER NOT NULL, `endDateTimestamp` INTEGER, `isActive` INTEGER NOT NULL, `accountId` TEXT, `accountLast4` TEXT, `bankName` TEXT, `category` TEXT NOT NULL, `lastGeneratedTimestamp` INTEGER, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_items_nextOccurrenceTimestamp` ON `recurring_items` (`nextOccurrenceTimestamp`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_items_isActive` ON `recurring_items` (`isActive`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_items_type` ON `recurring_items` (`type`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `goal_allocations` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `goalId` INTEGER NOT NULL, `transactionId` INTEGER NOT NULL, `allocatedAmount` REAL NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`goalId`) REFERENCES `budgets`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_goal_allocations_goalId` ON `goal_allocations` (`goalId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_goal_allocations_transactionId` ON `goal_allocations` (`transactionId`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_goal_allocations_goalId_transactionId` ON `goal_allocations` (`goalId`, `transactionId`)")
+
             db.execSQL(
                 """
                 INSERT INTO categories (id, name, colorHex, iconName, budgetLimit, keywords, type)
