@@ -1,5 +1,7 @@
 package com.varsel.expensetracker.ui.reports
 
+import com.varsel.expensetracker.domain.engine.InsightsSummary
+import com.varsel.expensetracker.domain.engine.MonthlySplitTrendPoint
 import com.varsel.expensetracker.domain.model.FinancialEventStatusFilter
 import com.varsel.expensetracker.domain.model.FinancialEventStatusSummary
 import com.varsel.expensetracker.util.AppError
@@ -173,7 +175,27 @@ val customEndDate: LocalDate = LocalDate.now(),
     /**
      * Overall summary of trends across all categories in the comparison window.
      */
-    val comparisonSummary: ComparisonOverviewSummary? = null
+    val comparisonSummary: ComparisonOverviewSummary? = null,
+
+    /**
+     * 50/30/20 Needs vs. Wants vs. Savings summary for the active period.
+     */
+    val insightsSummary: InsightsSummary = InsightsSummary(),
+
+    /**
+     * Selected history window (3M / 6M) for the Insights stacked split trend card.
+     */
+    val insightsTrendWindow: ComparisonWindow = ComparisonWindow.THREE_MONTHS,
+
+    /**
+     * Multi-month 50/30/20 split history points for the Insights trend chart.
+     */
+    val insightsTrendPoints: List<MonthlySplitTrendPoint> = emptyList(),
+
+    /**
+     * One-shot snackbar feedback (with optional Undo payload) after quick reclassification.
+     */
+    val insightsFeedback: InsightsFeedback? = null
 ) {
 
     /**
@@ -568,3 +590,15 @@ data class ReportsFinancialEvent(
 
     val expectedReimbursement: Double? = null
 )
+
+/**
+ * Feedback emitted after reclassifying a category's 50/30/20 bucket from Reports → Insights.
+ */
+data class InsightsFeedback(
+    val id: Long = System.currentTimeMillis(),
+    val message: String,
+    val categoryName: String? = null,
+    val previousExplicitBucket: String? = null,
+    val createdCategoryId: Long? = null
+)
+

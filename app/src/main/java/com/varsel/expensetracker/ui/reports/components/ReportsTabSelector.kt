@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DonutSmall
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -43,10 +44,12 @@ import com.varsel.expensetracker.ui.reports.ReportsTab
 import com.varsel.expensetracker.ui.theme.isDark
 
 /**
- * Consolidated Sticky Control Row:
- * - On Overview: single compact row housing Overview/Compare and Expenses/Income.
- * - On Compare (when [showNetOption] is true): stacked 2-row layout so
- *   Overview/Compare and Expenses/Income/Net stay legible without squeezing labels.
+ * Consolidated Sticky Control Header:
+ * - Row 1: Full-width 3-tab selector (Overview | Compare | Insights).
+ * - Row 2 (contextual):
+ *   - Overview: Expenses | Income
+ *   - Compare: Expenses | Income | Net
+ *   - Insights: hidden (50/30/20 unifies income, expenses, and savings)
  */
 @Composable
 fun ReportsStickyControls(
@@ -71,178 +74,149 @@ fun ReportsStickyControls(
     val incomeAccent = if (isDark) Color(0xFF4ADE80) else AppColors.Income
     val netAccent = MaterialTheme.colorScheme.primary
 
-    if (selectedTab == ReportsTab.COMPARE && showNetOption) {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Row 1: Overview | Compare | Insights
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = trackColor
         ) {
-            // Row 1: Overview | Compare
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = trackColor
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Row(
+                SegmentedPill(
+                    label = "Overview",
+                    icon = Icons.Default.DonutSmall,
+                    selected = selectedTab == ReportsTab.OVERVIEW,
+                    activeBg = activePillBg,
+                    activeColor = MaterialTheme.colorScheme.primary,
+                    onClick = { onTabSelected(ReportsTab.OVERVIEW) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    SegmentedPill(
-                        label = "Overview",
-                        icon = Icons.Default.DonutSmall,
-                        selected = selectedTab == ReportsTab.OVERVIEW,
-                        activeBg = activePillBg,
-                        activeColor = MaterialTheme.colorScheme.primary,
-                        onClick = { onTabSelected(ReportsTab.OVERVIEW) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("reports_tab_overview")
-                    )
+                        .weight(1f)
+                        .testTag("reports_tab_overview")
+                )
 
-                    SegmentedPill(
-                        label = "Compare",
-                        icon = Icons.Default.ShowChart,
-                        selected = selectedTab == ReportsTab.COMPARE,
-                        activeBg = activePillBg,
-                        activeColor = MaterialTheme.colorScheme.primary,
-                        onClick = { onTabSelected(ReportsTab.COMPARE) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("reports_tab_compare")
-                    )
-                }
-            }
-
-            // Row 2: Expenses | Income | Net
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = trackColor
-            ) {
-                Row(
+                SegmentedPill(
+                    label = "Compare",
+                    icon = Icons.Default.ShowChart,
+                    selected = selectedTab == ReportsTab.COMPARE,
+                    activeBg = activePillBg,
+                    activeColor = MaterialTheme.colorScheme.primary,
+                    onClick = { onTabSelected(ReportsTab.COMPARE) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    SegmentedPill(
-                        label = "Expenses",
-                        icon = Icons.Outlined.ArrowUpward,
-                        selected = selectedComparisonMode == ComparisonMode.EXPENSES,
-                        activeBg = activePillBg,
-                        activeColor = expenseAccent,
-                        onClick = { onComparisonModeSelected(ComparisonMode.EXPENSES) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("compare_mode_expenses")
-                    )
+                        .weight(1f)
+                        .testTag("reports_tab_compare")
+                )
 
-                    SegmentedPill(
-                        label = "Income",
-                        icon = Icons.Outlined.ArrowDownward,
-                        selected = selectedComparisonMode == ComparisonMode.INCOME,
-                        activeBg = activePillBg,
-                        activeColor = incomeAccent,
-                        onClick = { onComparisonModeSelected(ComparisonMode.INCOME) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("compare_mode_income")
-                    )
-
-                    SegmentedPill(
-                        label = "Net",
-                        icon = Icons.Default.AccountBalanceWallet,
-                        selected = selectedComparisonMode == ComparisonMode.NET,
-                        activeBg = activePillBg,
-                        activeColor = netAccent,
-                        onClick = { onComparisonModeSelected(ComparisonMode.NET) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("compare_mode_net")
-                    )
-                }
+                SegmentedPill(
+                    label = "Insights",
+                    icon = Icons.Default.Insights,
+                    selected = selectedTab == ReportsTab.INSIGHTS,
+                    activeBg = activePillBg,
+                    activeColor = MaterialTheme.colorScheme.primary,
+                    onClick = { onTabSelected(ReportsTab.INSIGHTS) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("reports_tab_insights")
+                )
             }
         }
-    } else {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Mode Switcher (Overview vs Compare)
-            Surface(
-                modifier = Modifier.weight(0.95f),
-                shape = RoundedCornerShape(14.dp),
-                color = trackColor
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    SegmentedPill(
-                        label = "Overview",
-                        icon = Icons.Default.DonutSmall,
-                        selected = selectedTab == ReportsTab.OVERVIEW,
-                        activeBg = activePillBg,
-                        activeColor = MaterialTheme.colorScheme.primary,
-                        onClick = { onTabSelected(ReportsTab.OVERVIEW) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("reports_tab_overview")
-                    )
 
-                    SegmentedPill(
-                        label = "Compare",
-                        icon = Icons.Default.ShowChart,
-                        selected = selectedTab == ReportsTab.COMPARE,
-                        activeBg = activePillBg,
-                        activeColor = MaterialTheme.colorScheme.primary,
-                        onClick = { onTabSelected(ReportsTab.COMPARE) },
+        // Row 2: Contextual Flow Switcher (hidden on Insights tab)
+        when {
+            selectedTab == ReportsTab.COMPARE && showNetOption -> {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = trackColor
+                ) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("reports_tab_compare")
-                    )
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        SegmentedPill(
+                            label = "Expenses",
+                            icon = Icons.Outlined.ArrowUpward,
+                            selected = selectedComparisonMode == ComparisonMode.EXPENSES,
+                            activeBg = activePillBg,
+                            activeColor = expenseAccent,
+                            onClick = { onComparisonModeSelected(ComparisonMode.EXPENSES) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("compare_mode_expenses")
+                        )
+
+                        SegmentedPill(
+                            label = "Income",
+                            icon = Icons.Outlined.ArrowDownward,
+                            selected = selectedComparisonMode == ComparisonMode.INCOME,
+                            activeBg = activePillBg,
+                            activeColor = incomeAccent,
+                            onClick = { onComparisonModeSelected(ComparisonMode.INCOME) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("compare_mode_income")
+                        )
+
+                        SegmentedPill(
+                            label = "Net",
+                            icon = Icons.Default.AccountBalanceWallet,
+                            selected = selectedComparisonMode == ComparisonMode.NET,
+                            activeBg = activePillBg,
+                            activeColor = netAccent,
+                            onClick = { onComparisonModeSelected(ComparisonMode.NET) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("compare_mode_net")
+                        )
+                    }
                 }
             }
 
-            // Flow Switcher (Expenses vs Income)
-            Surface(
-                modifier = Modifier.weight(1.05f),
-                shape = RoundedCornerShape(14.dp),
-                color = trackColor
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+            selectedTab == ReportsTab.OVERVIEW -> {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = trackColor
                 ) {
-                    SegmentedPill(
-                        label = "Expenses",
-                        icon = Icons.Outlined.ArrowUpward,
-                        selected = selectedFlow == ReportsFlow.EXPENSES,
-                        activeBg = activePillBg,
-                        activeColor = expenseAccent,
-                        onClick = { onFlowSelected(ReportsFlow.EXPENSES) },
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("reports_flow_expenses")
-                    )
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        SegmentedPill(
+                            label = "Expenses",
+                            icon = Icons.Outlined.ArrowUpward,
+                            selected = selectedFlow == ReportsFlow.EXPENSES,
+                            activeBg = activePillBg,
+                            activeColor = expenseAccent,
+                            onClick = { onFlowSelected(ReportsFlow.EXPENSES) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("reports_flow_expenses")
+                        )
 
-                    SegmentedPill(
-                        label = "Income",
-                        icon = Icons.Outlined.ArrowDownward,
-                        selected = selectedFlow == ReportsFlow.INCOME,
-                        activeBg = activePillBg,
-                        activeColor = incomeAccent,
-                        onClick = { onFlowSelected(ReportsFlow.INCOME) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("reports_flow_income")
-                    )
+                        SegmentedPill(
+                            label = "Income",
+                            icon = Icons.Outlined.ArrowDownward,
+                            selected = selectedFlow == ReportsFlow.INCOME,
+                            activeBg = activePillBg,
+                            activeColor = incomeAccent,
+                            onClick = { onFlowSelected(ReportsFlow.INCOME) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("reports_flow_income")
+                        )
+                    }
                 }
             }
         }
@@ -284,12 +258,22 @@ fun ReportsTabSelector(
             )
 
             SegmentedPill(
-                label = "Compare & Trends",
+                label = "Compare",
                 icon = Icons.Default.ShowChart,
                 selected = selectedTab == ReportsTab.COMPARE,
                 activeBg = activePillBg,
                 activeColor = MaterialTheme.colorScheme.primary,
                 onClick = { onTabSelected(ReportsTab.COMPARE) },
+                modifier = Modifier.weight(1f)
+            )
+
+            SegmentedPill(
+                label = "Insights",
+                icon = Icons.Default.Insights,
+                selected = selectedTab == ReportsTab.INSIGHTS,
+                activeBg = activePillBg,
+                activeColor = MaterialTheme.colorScheme.primary,
+                onClick = { onTabSelected(ReportsTab.INSIGHTS) },
                 modifier = Modifier.weight(1f)
             )
         }

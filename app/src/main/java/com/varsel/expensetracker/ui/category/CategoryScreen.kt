@@ -104,6 +104,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.varsel.expensetracker.category.CategoryIconCatalog
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.local.entity.CustomRuleEntity
+import com.varsel.expensetracker.domain.model.SpendingBucket
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -351,7 +352,7 @@ fun CategoryScreen(
                 showCategoryDialog = false
                 editingCategory = null
             },
-            onSave = { id, name, type, colorHex, iconName, budget, keywords ->
+            onSave = { id, name, type, colorHex, iconName, budget, keywords, spendingBucket ->
                 viewModel.saveCategory(
                     id = id,
                     name = name,
@@ -359,7 +360,8 @@ fun CategoryScreen(
                     colorHex = colorHex,
                     iconName = iconName,
                     budgetLimit = budget,
-                    keywords = keywords
+                    keywords = keywords,
+                    spendingBucket = spendingBucket
                 )
                 showCategoryDialog = false
                 editingCategory = null
@@ -616,6 +618,36 @@ private fun CategoryListView(
                                         ),
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
+                                }
+
+                                // 50/30/20 Bucket Badge (Expense / Universal categories)
+                                if (!category.type.equals("INCOME", ignoreCase = true)) {
+                                    val resolvedBucket = SpendingBucket.resolve(
+                                        explicitBucket = category.spendingBucket,
+                                        categoryName = category.name,
+                                        keywords = category.keywords
+                                    )
+                                    if (resolvedBucket != null) {
+                                        val bucketColor = when (resolvedBucket) {
+                                            SpendingBucket.NEED -> Color(0xFF4338CA)
+                                            SpendingBucket.WANT -> Color(0xFFD97706)
+                                            SpendingBucket.SAVINGS -> Color(0xFF059669)
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = bucketColor.copy(alpha = 0.12f)
+                                        ) {
+                                            Text(
+                                                text = resolvedBucket.singularLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = bucketColor
+                                                ),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
@@ -1038,11 +1070,20 @@ private fun AddEditCategoryDialog(
     initialCategory: CategoryEntity?,
     defaultType: String,
     onDismiss: () -> Unit,
-    onSave: (id: Long, name: String, type: String, colorHex: String, iconName: String, budget: Double, keywords: String) -> Unit
+    onSave: (id: Long, name: String, type: String, colorHex: String, iconName: String, budget: Double, keywords: String, spendingBucket: String?) -> Unit
 ) {
     var name by remember { mutableStateOf(initialCategory?.name ?: "") }
     var selectedType by remember {
         mutableStateOf(initialCategory?.type?.uppercase() ?: defaultType)
+    }
+    var selectedBucket by remember {
+        mutableStateOf(
+            SpendingBucket.resolve(
+                explicitBucket = initialCategory?.spendingBucket,
+                categoryName = initialCategory?.name.orEmpty(),
+                keywords = initialCategory?.keywords.orEmpty()
+            )
+        )
     }
     var selectedIconKey by remember {
         mutableStateOf(initialCategory?.iconName?.ifBlank { "ic_restaurant" } ?: "ic_restaurant")
@@ -1233,8 +1274,37 @@ private fun AddEditCategoryDialog(
                         }
                     }
 
-                    // Budget Limit (applicable mainly to expenses)
+                    // 50/30/20 Spending Bucket & Budget Limit (applicable to expenses)
                     if (selectedType != "INCOME") {
+                        Text(
+                            text = "50/30/20 Bucket",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SpendingBucket.entries.forEach { bucket ->
+                                val isSelected = selectedBucket == bucket
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { selectedBucket = bucket },
+                                    label = {
+                                        Text(
+                                            text = bucket.singularLabel,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    leadingIcon = if (isSelected) {
+                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("category_bucket_${bucket.name.lowercase()}")
+                                )
+                            }
+                        }
+
                         OutlinedTextField(
                             value = budgetText,
                             onValueChange = { budgetText = it },
@@ -1285,7 +1355,8 @@ private fun AddEditCategoryDialog(
                                 selectedColorHex,
                                 selectedIconKey,
                                 budget,
-                                keywords.trim()
+                                keywords.trim(),
+                                if (selectedType == "INCOME") null else selectedBucket?.name
                             )
                         }
                     ) {

@@ -12,5 +12,6 @@ data class CategoryEntity(
     val iconName: String,
     val budgetLimit: Double = 0.0,
     val keywords: String = "",
-    val type: String = "EXPENSE" // "EXPENSE", "INCOME", "BOTH"
+    val type: String = "EXPENSE", // "EXPENSE", "INCOME", "BOTH"
+    val spendingBucket: String? = null // "NEED", "WANT", "SAVINGS", or null for smart default
 )

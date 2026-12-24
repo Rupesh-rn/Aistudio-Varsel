@@ -3,16 +3,23 @@ package com.varsel.expensetracker.ui.reports
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.varsel.expensetracker.data.local.dao.CategoryDao
+import com.varsel.expensetracker.data.local.entity.CategoryEntity
+import com.varsel.expensetracker.data.local.entity.FinancialEventAllocationEntity
+import com.varsel.expensetracker.data.repository.FinancialEventAllocationRepository
+import com.varsel.expensetracker.domain.engine.BudgetRuleCalculator
+import com.varsel.expensetracker.domain.engine.CategoryExpenseInput
 import com.varsel.expensetracker.domain.engine.FinancialEventStatusCalculator
+import com.varsel.expensetracker.domain.engine.InsightsSummary
+import com.varsel.expensetracker.domain.engine.MonthlySplitTrendPoint
 import com.varsel.expensetracker.domain.model.FinancialEventStatusFilter
+import com.varsel.expensetracker.domain.model.SpendingBucket
 import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.model.TransactionLinkGroup
 import com.varsel.expensetracker.domain.model.TransactionRole
 import com.varsel.expensetracker.domain.model.TransactionType
 import com.varsel.expensetracker.domain.repository.TransactionLinkGroupRepository
 import com.varsel.expensetracker.domain.repository.TransactionRepository
-import com.varsel.expensetracker.data.repository.FinancialEventAllocationRepository
-import com.varsel.expensetracker.data.local.entity.FinancialEventAllocationEntity
 import com.varsel.expensetracker.util.AppError
 import com.varsel.expensetracker.util.AppErrorMessageMapper
 import com.varsel.expensetracker.util.SafeErrorHandler
@@ -87,7 +94,8 @@ class ReportsViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val transactionRepository: TransactionRepository,
     private val transactionLinkGroupRepository: TransactionLinkGroupRepository,
-    private val financialEventAllocationRepository: FinancialEventAllocationRepository
+    private val financialEventAllocationRepository: FinancialEventAllocationRepository,
+    private val categoryDao: CategoryDao
 ) : ViewModel() {
 
     companion object {
@@ -103,6 +111,7 @@ class ReportsViewModel @Inject constructor(
         const val KEY_COMPARISON_FLOW = "reports_comparison_flow"
         const val KEY_COMPARISON_MODE = "reports_comparison_mode"
         const val KEY_EVENT_STATUS_FILTER = "reports_event_status_filter"
+        const val KEY_INSIGHTS_TREND_WINDOW = "reports_insights_trend_window"
     }
 
     private val initialPeriodFilter: PeriodFilter =
@@ -176,6 +185,11 @@ class ReportsViewModel @Inject constructor(
             runCatching { FinancialEventStatusFilter.valueOf(name) }.getOrNull()
         } ?: FinancialEventStatusFilter.ALL
 
+    private val initialInsightsTrendWindow: ComparisonWindow =
+        savedStateHandle.get<String>(KEY_INSIGHTS_TREND_WINDOW)?.let { name ->
+            runCatching { ComparisonWindow.valueOf(name) }.getOrNull()
+        } ?: ComparisonWindow.THREE_MONTHS
+
     private val _uiState = MutableStateFlow(
         ReportsUiState(
             isLoading = true,
@@ -190,7 +204,8 @@ class ReportsViewModel @Inject constructor(
             comparisonWindow = initialComparisonWindow,
             comparisonFlow = initialComparisonFlow,
             comparisonMode = initialComparisonMode,
-            selectedEventStatusFilter = initialEventStatusFilter
+            selectedEventStatusFilter = initialEventStatusFilter,
+            insightsTrendWindow = initialInsightsTrendWindow
         )
     )
 
@@ -209,6 +224,9 @@ class ReportsViewModel @Inject constructor(
     private var latestAllocations:
     List<FinancialEventAllocationEntity> =
     emptyList()
+
+    private var latestCategories: List<CategoryEntity> =
+        emptyList()
 
     init {
         observeReportData()
@@ -270,6 +288,91 @@ class ReportsViewModel @Inject constructor(
 
     fun selectComparisonFilter(filter: ComparisonFilterOption) {
         _uiState.value = _uiState.value.copy(comparisonFilter = filter)
+    }
+
+    fun selectInsightsTrendWindow(window: ComparisonWindow) {
+        savedStateHandle[KEY_INSIGHTS_TREND_WINDOW] = window.name
+        _uiState.value = _uiState.value.copy(insightsTrendWindow = window)
+        rebuildReport()
+    }
+
+    fun reassignCategoryBucket(
+        categoryName: String,
+        targetBucket: SpendingBucket
+    ) {
+        val trimmed = categoryName.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val existing = categoryDao.getCategoryByName(trimmed)
+                    ?: latestCategories.firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+
+                if (existing != null) {
+                    val previousBucket = existing.spendingBucket
+                    categoryDao.updateCategory(existing.copy(spendingBucket = targetBucket.name))
+                    _uiState.value = _uiState.value.copy(
+                        insightsFeedback = InsightsFeedback(
+                            message = "Moved \"$trimmed\" to ${targetBucket.label}",
+                            categoryName = existing.name,
+                            previousExplicitBucket = previousBucket
+                        )
+                    )
+                } else {
+                    val newId = categoryDao.insertCategory(
+                        CategoryEntity(
+                            name = trimmed,
+                            colorHex = "#607D8B",
+                            iconName = "ic_category",
+                            type = "EXPENSE",
+                            spendingBucket = targetBucket.name
+                        )
+                    )
+                    _uiState.value = _uiState.value.copy(
+                        insightsFeedback = InsightsFeedback(
+                            message = "Moved \"$trimmed\" to ${targetBucket.label}",
+                            categoryName = trimmed,
+                            previousExplicitBucket = null,
+                            createdCategoryId = newId.takeIf { it > 0L }
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                SafeErrorHandler.handle("ReportsViewModel", e, "Reassign Category Bucket")
+                _uiState.value = _uiState.value.copy(
+                    insightsFeedback = InsightsFeedback(
+                        message = "Couldn't update \"$trimmed\""
+                    )
+                )
+            }
+        }
+    }
+
+    fun undoInsightsFeedback(feedback: InsightsFeedback) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val createdId = feedback.createdCategoryId
+                val name = feedback.categoryName
+                if (createdId != null && name != null) {
+                    val created = categoryDao.getCategoryByName(name)
+                    if (created != null && created.id == createdId) {
+                        categoryDao.deleteCategory(created)
+                    }
+                } else if (name != null) {
+                    val existing = categoryDao.getCategoryByName(name)
+                    if (existing != null) {
+                        categoryDao.updateCategory(existing.copy(spendingBucket = feedback.previousExplicitBucket))
+                    }
+                }
+            } catch (e: Exception) {
+                SafeErrorHandler.handle("ReportsViewModel", e, "Undo Category Bucket Change")
+            } finally {
+                _uiState.value = _uiState.value.copy(insightsFeedback = null)
+            }
+        }
+    }
+
+    fun consumeInsightsFeedback() {
+        _uiState.value = _uiState.value.copy(insightsFeedback = null)
     }
 
     // ------------------------------------------------------------------------
@@ -930,12 +1033,14 @@ private fun observeReportData() {
         combine(
             transactionRepository.getAllTransactions(),
             transactionLinkGroupRepository.getAllGroups(),
-            financialEventAllocationRepository.observeAllAllocations()
-        ) { transactions, groups, allocations ->
+            financialEventAllocationRepository.observeAllAllocations(),
+            categoryDao.getAllCategories()
+        ) { transactions, groups, allocations, categories ->
             ReportSourceData(
                 transactions = transactions,
                 groups = groups,
-                allocations = allocations
+                allocations = allocations,
+                categories = categories
             )
         }
         .catch { exception ->
@@ -955,6 +1060,9 @@ private fun observeReportData() {
 
             latestAllocations =
                 sourceData.allocations
+
+            latestCategories =
+                sourceData.categories
 
             val hasSavedMonth = savedStateHandle.contains(KEY_SELECTED_MONTH)
             val currentSelected = _uiState.value.selectedMonth
@@ -1136,6 +1244,26 @@ val financialEvents =
                         latestAllocations
                 )
 
+            /*
+             * Step 6:
+             *
+             * Build 50/30/20 Insights summary and multi-month split trend.
+             */
+            val categoryByName = latestCategories.associateBy { it.name.trim().lowercase() }
+            val insightsSummary = buildInsightsSummary(
+                actualIncome = cashFlow.actualIncome,
+                expenseCategories = expenseCategories,
+                categoryByName = categoryByName
+            )
+            val insightsTrendPoints = buildInsightsTrendPoints(
+                anchorMonth = state.selectedMonth,
+                window = state.insightsTrendWindow,
+                accountFilteredAllTransactions = accountFilteredAllTransactions,
+                resolvedEvents = resolvedEvents,
+                allocations = latestAllocations,
+                categoryByName = categoryByName
+            )
+
             _uiState.value =
                 state.copy(
                     isLoading = false,
@@ -1151,7 +1279,11 @@ val financialEvents =
                     comparisonItems =
                         comparisonItems,
                     comparisonSummary =
-                        comparisonSummary
+                        comparisonSummary,
+                    insightsSummary =
+                        insightsSummary,
+                    insightsTrendPoints =
+                        insightsTrendPoints
                 )
 
         } catch (c: CancellationException) {
@@ -2013,10 +2145,71 @@ val isFinalMonth =
     // Helpers
     // ------------------------------------------------------------------------
 
+    private fun buildInsightsSummary(
+        actualIncome: Double,
+        expenseCategories: List<ReportsExpenseCategory>,
+        categoryByName: Map<String, CategoryEntity>
+    ): InsightsSummary {
+        val inputs = expenseCategories.map { item ->
+            val entity = categoryByName[item.category.trim().lowercase()]
+            CategoryExpenseInput(
+                categoryName = item.category,
+                effectiveAmount = item.totalAmount,
+                explicitBucket = entity?.spendingBucket,
+                keywords = entity?.keywords.orEmpty()
+            )
+        }
+        return BudgetRuleCalculator.calculate(
+            actualIncome = actualIncome,
+            expenseCategories = inputs
+        )
+    }
+
+    private fun buildInsightsTrendPoints(
+        anchorMonth: YearMonth,
+        window: ComparisonWindow,
+        accountFilteredAllTransactions: List<Transaction>,
+        resolvedEvents: List<ResolvedFinancialEvent>,
+        allocations: List<FinancialEventAllocationEntity>,
+        categoryByName: Map<String, CategoryEntity>
+    ): List<MonthlySplitTrendPoint> {
+        val months = (window.monthsCount - 1 downTo 0).map { anchorMonth.minusMonths(it.toLong()) }
+        return months.map { month ->
+            val range = ReportDateRange(
+                startDate = month.atDay(1),
+                endDate = month.atEndOfMonth()
+            )
+            val monthTxs = accountFilteredAllTransactions.filter { it.belongsToDateRange(range) }
+            val monthExpenses = buildExpenseCategories(
+                transactions = monthTxs,
+                reportRange = range,
+                resolvedEvents = resolvedEvents,
+                allocations = allocations
+            )
+            val monthIncome = buildIncomeCategories(
+                transactions = monthTxs,
+                reportRange = range,
+                resolvedEvents = resolvedEvents,
+                allocations = allocations
+            )
+            val monthCashFlow = buildCashFlow(
+                expenseCategories = monthExpenses,
+                incomeCategories = monthIncome
+            )
+            val monthSummary = buildInsightsSummary(
+                actualIncome = monthCashFlow.actualIncome,
+                expenseCategories = monthExpenses,
+                categoryByName = categoryByName
+            )
+            BudgetRuleCalculator.toTrendPoint(month = month, summary = monthSummary)
+        }
+    }
+
     private data class ReportSourceData(
         val transactions: List<Transaction>,
         val groups: List<TransactionLinkGroup>,
-        val allocations: List<FinancialEventAllocationEntity>
+        val allocations: List<FinancialEventAllocationEntity>,
+        val categories: List<CategoryEntity>
     )
 
     private fun transactionYearMonth(

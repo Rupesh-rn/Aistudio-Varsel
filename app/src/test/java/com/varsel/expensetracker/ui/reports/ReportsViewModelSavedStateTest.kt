@@ -1,7 +1,9 @@
 package com.varsel.expensetracker.ui.reports
 
 import androidx.lifecycle.SavedStateHandle
+import com.varsel.expensetracker.data.local.dao.CategoryDao
 import com.varsel.expensetracker.data.local.dao.FinancialEventAllocationDao
+import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.local.entity.FinancialEventAllocationEntity
 import com.varsel.expensetracker.data.repository.FinancialEventAllocationRepository
 import com.varsel.expensetracker.domain.model.Transaction
@@ -67,6 +69,19 @@ class ReportsViewModelSavedStateTest {
         override suspend fun deleteAllocationForTransactionAndEvent(transactionId: Long, transactionLinkId: String) {}
     }
 
+    private class FakeCategoryDao : CategoryDao {
+        override fun getAllCategories(): Flow<List<CategoryEntity>> = flowOf(emptyList())
+        override fun getCategoriesByType(type: String): Flow<List<CategoryEntity>> = flowOf(emptyList())
+        override fun getExpenseCategories(): Flow<List<CategoryEntity>> = flowOf(emptyList())
+        override fun getIncomeCategories(): Flow<List<CategoryEntity>> = flowOf(emptyList())
+        override suspend fun getAllCategoriesSnapshot(): List<CategoryEntity> = emptyList()
+        override suspend fun getCategoryByName(name: String): CategoryEntity? = null
+        override suspend fun insertCategory(category: CategoryEntity): Long = 0L
+        override suspend fun insertCategories(categories: List<CategoryEntity>) {}
+        override suspend fun updateCategory(category: CategoryEntity) {}
+        override suspend fun deleteCategory(category: CategoryEntity) {}
+    }
+
     private fun createViewModel(savedStateHandle: SavedStateHandle): ReportsViewModel {
         val fakeTxRepo = FakeTransactionRepository()
         val fakeGroupRepo = FakeTransactionLinkGroupRepository()
@@ -75,7 +90,8 @@ class ReportsViewModelSavedStateTest {
             savedStateHandle = savedStateHandle,
             transactionRepository = fakeTxRepo,
             transactionLinkGroupRepository = fakeGroupRepo,
-            financialEventAllocationRepository = fakeAllocationRepo
+            financialEventAllocationRepository = fakeAllocationRepo,
+            categoryDao = FakeCategoryDao()
         )
     }
 

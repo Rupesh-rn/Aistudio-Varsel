@@ -76,7 +76,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
 
         const val DATABASE_NAME = "encrypted_expense_tracker.db"
-        const val DATABASE_VERSION = 25
+        const val DATABASE_VERSION = 26
 
         private fun addColumnIfMissing(
             database: SupportSQLiteDatabase,
@@ -704,6 +704,15 @@ val MIGRATION_8_9 =
                 }
             }
 
+        val MIGRATION_25_26 =
+            object : Migration(25, 26) {
+                override fun migrate(
+                    database: SupportSQLiteDatabase
+                ) {
+                    addColumnIfMissing(database, "categories", "spendingBucket", "TEXT")
+                }
+            }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -728,7 +737,8 @@ val MIGRATION_8_9 =
             MIGRATION_21_22,
             MIGRATION_22_23,
             MIGRATION_23_24,
-            MIGRATION_24_25
+            MIGRATION_24_25,
+            MIGRATION_25_26
         )
     }
     class SeedCallback(
@@ -808,56 +818,64 @@ val MIGRATION_8_9 =
                     iconName = "ic_home",
                     colorHex = "#795548",
                     keywords = "RENT,HOUSE RENT,ROOM RENT,FLAT RENT,LEASE,MAINTENANCE,TENANCY,SOCIETY,SOCIETY MAINTENANCE",
-                    type = "EXPENSE"
+                    type = "EXPENSE",
+                    spendingBucket = "NEED"
                 ),
                 CategoryEntity(
                     name = "Dining & Food",
                     iconName = "ic_restaurant",
                     colorHex = "#FF9800",
                     keywords = "STARBUCKS,MCDONALD,SWIGGY,ZOMATO,RESTAURANT,CAFE,BAKERY,PIZZA",
-                    type = "EXPENSE"
+                    type = "EXPENSE",
+                    spendingBucket = "WANT"
                 ),
                 CategoryEntity(
                     name = "Groceries",
                     iconName = "ic_cart",
                     colorHex = "#4CAF50",
                     keywords = "WALMART,DMART,SUPERMARKET,GROCERY,BIGBASKET,PRODUCE,WHOLEFOODS",
-                    type = "EXPENSE"
+                    type = "EXPENSE",
+                    spendingBucket = "NEED"
                 ),
                 CategoryEntity(
                     name = "Fuel & Transport",
                     iconName = "ic_car",
                     colorHex = "#9C27B0",
                     keywords = "SHELL,PETROL,UBER,OLA,PARKING,TOLL,METRO,CHEVRON,GASOLINE",
-                    type = "EXPENSE"
+                    type = "EXPENSE",
+                    spendingBucket = "NEED"
                 ),
                 CategoryEntity(
                     name = "Utilities",
                     iconName = "ic_lightning",
                     colorHex = "#2196F3",
                     keywords = "ELECTRIC,WATER,AIRTEL,JIO,BROADBAND,VERIZON,ATT,GAS BILL",
-                    type = "EXPENSE"
+                    type = "EXPENSE",
+                    spendingBucket = "NEED"
                 ),
                 CategoryEntity(
                     name = "Healthcare",
                     iconName = "ic_hospital",
                     colorHex = "#F44336",
                     keywords = "PHARMACY,HOSPITAL,CLINIC,CVS,WALGREENS,MEDICARE,APOLLO",
-                    type = "EXPENSE"
+                    type = "EXPENSE",
+                    spendingBucket = "NEED"
                 ),
                 CategoryEntity(
                     name = "Shopping",
                     iconName = "ic_bag",
                     colorHex = "#E91E63",
                     keywords = "AMAZON,FLIPKART,TARGET,ZARA,CLOTHING,FOOTWEAR,MALL",
-                    type = "EXPENSE"
+                    type = "EXPENSE",
+                    spendingBucket = "WANT"
                 ),
                 CategoryEntity(
                     name = "Entertainment",
                     iconName = "ic_movies",
                     colorHex = "#673AB7",
                     keywords = "NETFLIX,SPOTIFY,CINEMA,MOVIE,THEATRE,STEAM,GAME",
-                    type = "EXPENSE"
+                    type = "EXPENSE",
+                    spendingBucket = "WANT"
                 ),
                 CategoryEntity(
                     name = "Uncategorized",

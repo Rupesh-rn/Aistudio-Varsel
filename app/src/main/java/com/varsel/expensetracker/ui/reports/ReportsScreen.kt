@@ -39,8 +39,15 @@ import com.varsel.expensetracker.ui.reports.components.ReportsStickyControls
 import com.varsel.expensetracker.ui.reports.components.ReportsTabSelector
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import com.varsel.expensetracker.domain.model.SpendingBucket
 import com.varsel.expensetracker.ui.components.InlineErrorView
+import com.varsel.expensetracker.ui.reports.components.ReportsInsightsView
 import com.varsel.expensetracker.util.AppError
 import kotlinx.coroutines.launch
 
@@ -85,9 +92,27 @@ fun ReportsScreen(
         )
 
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val insightsFeedback = uiState.insightsFeedback
+    LaunchedEffect(insightsFeedback?.id) {
+        if (insightsFeedback != null) {
+            val result = snackbarHostState.showSnackbar(
+                message = insightsFeedback.message,
+                actionLabel = if (insightsFeedback.categoryName != null) "Undo" else null,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed && insightsFeedback.categoryName != null) {
+                viewModel.undoInsightsFeedback(insightsFeedback)
+            } else {
+                viewModel.consumeInsightsFeedback()
+            }
+        }
+    }
 
     ReportsScreenContent(
         uiState = uiState,
+        snackbarHostState = snackbarHostState,
         onBackClick = onBackClick,
         onExportClick = onExportClick,
 
@@ -170,6 +195,12 @@ fun ReportsScreen(
         onEventStatusFilterSelected =
             viewModel::selectEventStatusFilter,
 
+        onInsightsTrendWindowSelected =
+            viewModel::selectInsightsTrendWindow,
+
+        onReassignCategoryBucket =
+            viewModel::reassignCategoryBucket,
+
         onRetry =
             viewModel::retry
     )
@@ -240,6 +271,7 @@ fun ReportsScreen(
 @Composable
 private fun ReportsScreenContent(
     uiState: ReportsUiState,
+    snackbarHostState: SnackbarHostState,
     onBackClick: () -> Unit,
     onExportClick: () -> Unit = {},
     onPreviousMonth: () -> Unit,
@@ -264,6 +296,8 @@ private fun ReportsScreenContent(
     onIncomeCategorySelected: (String?) -> Unit,
     onFinancialEventClick: (String) -> Unit,
     onEventStatusFilterSelected: (FinancialEventStatusFilter) -> Unit,
+    onInsightsTrendWindowSelected: (ComparisonWindow) -> Unit,
+    onReassignCategoryBucket: (String, SpendingBucket) -> Unit,
     onRetry: () -> Unit = {}
 ) {
     Box(
@@ -456,10 +490,31 @@ private fun ReportsScreenContent(
                                     totalCategoryCount = uiState.comparisonItems.size
                                 )
                             }
+
+                            ReportsTab.INSIGHTS -> {
+                                ReportsInsightsView(
+                                    summary = uiState.insightsSummary,
+                                    trendWindow = uiState.insightsTrendWindow,
+                                    trendPoints = uiState.insightsTrendPoints,
+                                    onTrendWindowSelected = onInsightsTrendWindowSelected,
+                                    onReassignBucket = onReassignCategoryBucket,
+                                    onInspectCategory = onInspectExpenseCategory
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = 12.dp + LocalFloatingNavPadding.current
+                )
+        )
     }
 }

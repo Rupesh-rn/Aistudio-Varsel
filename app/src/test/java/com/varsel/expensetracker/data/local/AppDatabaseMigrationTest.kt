@@ -623,6 +623,62 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `migrate from v25 to v26 adds nullable spendingBucket on categories and preserves existing rows`() = runBlocking {
+        val dbName = "migration_v25_to_26.db"
+        val schemaRelative = "schemas/com.varsel.expensetracker.data.local.AppDatabase/25.json"
+        val schemaFile = listOf(
+            File(schemaRelative),
+            File("app/$schemaRelative")
+        ).firstOrNull { it.exists() }
+        assertNotNull("Expected exported Room schema file at $schemaRelative", schemaFile)
+
+        val root = JSONObject(schemaFile!!.readText())
+        val entities = root.getJSONObject("database").getJSONArray("entities")
+
+        createVersionedDatabase(dbName, startVersion = 25) { db ->
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val tableName = entity.getString("tableName")
+                val createSql = entity.getString("createSql").replace("${'$'}{TABLE_NAME}", tableName)
+                db.execSQL(createSql)
+                val indices = entity.optJSONArray("indices")
+                if (indices != null) {
+                    for (j in 0 until indices.length()) {
+                        val indexSql = indices.getJSONObject(j).getString("createSql")
+                            .replace("${'$'}{TABLE_NAME}", tableName)
+                        db.execSQL(indexSql)
+                    }
+                }
+            }
+            db.execSQL(
+                """
+                INSERT INTO categories (id, name, colorHex, iconName, budgetLimit, keywords, type)
+                VALUES (12, 'Groceries', '#4CAF50', 'ic_cart', 9000.0, 'DMART', 'EXPENSE')
+                """.trimIndent()
+            )
+        }
+
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val cat = migratedDb.categoryDao().getCategoryByName("Groceries")
+            assertNotNull(cat)
+            assertEquals(12L, cat?.id)
+            assertEquals(9000.0, cat?.budgetLimit ?: 0.0, 0.001)
+            assertEquals(null, cat?.spendingBucket)
+
+            migratedDb.categoryDao().updateCategory(cat!!.copy(spendingBucket = "NEED"))
+            val updated = migratedDb.categoryDao().getCategoryByName("Groceries")
+            assertEquals("NEED", updated?.spendingBucket)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
     fun `opening higher version database without destructive downgrade throws and preserves rows`() {
         val dbName = "downgrade_protection_test.db"
         val futureVersion = AppDatabase.DATABASE_VERSION + 1

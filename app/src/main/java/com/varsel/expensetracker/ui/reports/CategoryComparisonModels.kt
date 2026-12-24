@@ -9,7 +9,8 @@ import kotlin.math.abs
  */
 enum class ReportsTab {
     OVERVIEW,
-    COMPARE
+    COMPARE,
+    INSIGHTS
 }
 
 /**

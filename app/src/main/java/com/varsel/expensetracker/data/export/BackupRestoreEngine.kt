@@ -97,6 +97,7 @@ class BackupRestoreEngine @Inject constructor(
                 put("budgetLimit", c.budgetLimit)
                 put("keywords", c.keywords)
                 put("type", c.type)
+                putOpt("spendingBucket", c.spendingBucket)
             }
             catArray.put(obj)
         }
@@ -394,7 +395,12 @@ class BackupRestoreEngine @Inject constructor(
                             iconName = o.getString("iconName"),
                             budgetLimit = o.optDouble("budgetLimit", 0.0),
                             keywords = o.optString("keywords", ""),
-                            type = o.optString("type", "EXPENSE")
+                            type = o.optString("type", "EXPENSE"),
+                            spendingBucket = if (o.has("spendingBucket") && !o.isNull("spendingBucket")) {
+                                o.optString("spendingBucket").ifBlank { null }
+                            } else {
+                                null
+                            }
                         )
                     )
                 }

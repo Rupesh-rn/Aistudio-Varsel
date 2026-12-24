@@ -164,9 +164,15 @@ class CategoryViewModel @Inject constructor(
         colorHex: String,
         iconName: String,
         budgetLimit: Double = 0.0,
-        keywords: String = ""
+        keywords: String = "",
+        spendingBucket: String? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            val normalizedBucket = if (type.equals("INCOME", ignoreCase = true)) {
+                null
+            } else {
+                spendingBucket?.trim()?.uppercase()?.ifBlank { null }
+            }
             val category = CategoryEntity(
                 id = id,
                 name = name.trim(),
@@ -174,7 +180,8 @@ class CategoryViewModel @Inject constructor(
                 colorHex = colorHex.trim(),
                 iconName = iconName.trim(),
                 budgetLimit = budgetLimit,
-                keywords = keywords.trim()
+                keywords = keywords.trim(),
+                spendingBucket = normalizedBucket
             )
             if (id == 0L) {
                 categoryDao.insertCategory(category)
