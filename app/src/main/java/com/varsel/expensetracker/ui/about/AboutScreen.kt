@@ -175,7 +175,7 @@ fun AboutScreen(
 
             // Footer
             Text(
-                text = "Crafted with responsibility and Made in India ♥️",
+                text = "Crafted with responsibility and Made in India 🇮🇳",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
