@@ -175,7 +175,7 @@ fun AboutScreen(
 
             // Footer
             Text(
-                text = "Crafted with Jetpack Compose & Material 3",
+                text = "Crafted with responsibility and Made in India ♥️",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
