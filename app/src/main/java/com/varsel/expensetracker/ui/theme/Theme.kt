@@ -3,7 +3,11 @@ package com.varsel.expensetracker.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -13,10 +17,19 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 import com.varsel.expensetracker.data.preference.AccentScheme
 import com.varsel.expensetracker.data.preference.ThemeMode
+
+private val ExpressiveShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp)
+)
 
 // Emerald Color Schemes
 private val EmeraldLightColorScheme = lightColorScheme(
@@ -113,6 +126,7 @@ private val RoseDarkColorScheme = darkColorScheme(
  * Supports dynamic wallpaper colors on Android 12+ (including Android 16/17),
  * customizable static palettes, System/Light/Dark modes, and AMOLED true dark background.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VarselExpenseTrackerTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -181,6 +195,8 @@ fun VarselExpenseTrackerTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
+        shapes = ExpressiveShapes,
         typography = Typography,
         content = content
     )

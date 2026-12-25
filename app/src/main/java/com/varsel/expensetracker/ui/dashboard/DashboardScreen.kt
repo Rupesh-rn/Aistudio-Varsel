@@ -35,9 +35,11 @@ import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import com.varsel.expensetracker.ui.components.AppErrorBanner
 import com.varsel.expensetracker.ui.components.InlineErrorView
+import com.varsel.expensetracker.ui.navigation.LocalDynamicBottomBarPadding
 import com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding
 import com.varsel.expensetracker.util.AppErrorMessageMapper
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 private sealed class FeatureDialogState {
     object None : FeatureDialogState()
@@ -69,6 +71,8 @@ fun DashboardScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val availableAccounts by viewModel.availableAccounts.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val dynamicBottomBarPadding = LocalDynamicBottomBarPadding.current
 
     LaunchedEffect(viewModel) {
         viewModel.errorEvents.collectLatest { event ->
@@ -198,8 +202,25 @@ fun DashboardScreen(
                                 item(key = "insights") {
                                     InsightsCard(
                                         insights = uiState.insights,
+                                        onIgnoreInsight = { insight ->
+                                            viewModel.ignoreInsight(insight)
+                                            coroutineScope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                val result = snackbarHostState.showSnackbar(
+                                                    message = "Insight hidden for this month",
+                                                    actionLabel = "Undo",
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (result == SnackbarResult.ActionPerformed) {
+                                                    viewModel.restoreInsight(insight.id)
+                                                }
+                                            }
+                                        },
                                         onNavigateToAnalytics = onNavigateToAnalytics,
-                                        onNavigateToTransactions = onNavigateToAllTransactions
+                                        onNavigateToTransactions = onNavigateToAllTransactions,
+                                        onNavigateToBudgets = onNavigateToBudgets,
+                                        onNavigateToImport = onNavigateToImport,
+                                        onNavigateToRecurring = onNavigateToRecurring
                                     )
                                 }
                             }
@@ -355,7 +376,7 @@ fun DashboardScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp)
+                .padding(bottom = dynamicBottomBarPadding + 16.dp)
         )
     }
 }

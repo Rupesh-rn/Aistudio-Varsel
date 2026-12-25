@@ -6,14 +6,23 @@ import com.varsel.expensetracker.data.local.dao.CategoryDao
 import com.varsel.expensetracker.data.local.entity.BudgetEntity
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.local.entity.GoalAllocationEntity
+import com.varsel.expensetracker.data.preference.BudgetDisplayConfig
 import com.varsel.expensetracker.data.preference.BudgetDisplayRepository
+import com.varsel.expensetracker.domain.engine.MonthlyAffordabilityCalculator
+import com.varsel.expensetracker.domain.model.Transaction
+import com.varsel.expensetracker.domain.model.budget.MonthlyAffordabilitySummary
+import com.varsel.expensetracker.domain.model.loan.LoanSummary
+import com.varsel.expensetracker.domain.model.recurring.RecurringItem
 import com.varsel.expensetracker.domain.repository.BudgetRepository
 import com.varsel.expensetracker.domain.repository.GoalAllocationRepository
+import com.varsel.expensetracker.domain.repository.LoanRepository
+import com.varsel.expensetracker.domain.repository.RecurringRepository
+import com.varsel.expensetracker.domain.repository.StatementSnapshotRepository
 import com.varsel.expensetracker.domain.repository.TransactionRepository
-import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.ui.budget.model.BudgetGroupUiModel
 import com.varsel.expensetracker.ui.budget.model.BudgetHistoryUiModel
 import com.varsel.expensetracker.ui.budget.model.BudgetUiModel
+import com.varsel.expensetracker.ui.mapper.DashboardUiMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +50,7 @@ data class BudgetScreenState(
     val totalGoalTarget: Double = 0.0,
     val totalGoalAllocated: Double = 0.0,
     val totalGoalRemaining: Double = 0.0,
+    val affordabilitySummary: MonthlyAffordabilitySummary? = null,
     val isLoading: Boolean = false,
     val availableCategories: List<CategoryEntity> = emptyList()
 )
@@ -51,7 +61,11 @@ class BudgetViewModel @Inject constructor(
     private val transactionRepository: TransactionRepository,
     private val goalAllocationRepository: GoalAllocationRepository,
     private val categoryDao: CategoryDao,
-    private val budgetDisplayRepository: BudgetDisplayRepository
+    private val budgetDisplayRepository: BudgetDisplayRepository,
+    private val statementSnapshotRepository: StatementSnapshotRepository,
+    private val loanRepository: LoanRepository,
+    private val recurringRepository: RecurringRepository,
+    private val dashboardUiMapper: DashboardUiMapper
 ) : ViewModel() {
 
     private val _messages = Channel<String>(Channel.BUFFERED)
@@ -62,8 +76,27 @@ class BudgetViewModel @Inject constructor(
         transactionRepository.getAllTransactions(),
         goalAllocationRepository.getAllAllocations(),
         categoryDao.getAllCategories(),
-        budgetDisplayRepository.config
-    ) { rawBudgets, transactions, goalAllocations, categories, displayConfig ->
+        budgetDisplayRepository.config,
+        statementSnapshotRepository.observeAllSnapshots(),
+        loanRepository.getAllLoansSummary(),
+        recurringRepository.getActiveRecurringItems()
+    ) { args: Array<Any?> ->
+        @Suppress("UNCHECKED_CAST")
+        val rawBudgets = args[0] as List<BudgetEntity>
+        @Suppress("UNCHECKED_CAST")
+        val transactions = args[1] as List<Transaction>
+        @Suppress("UNCHECKED_CAST")
+        val goalAllocations = args[2] as List<GoalAllocationEntity>
+        @Suppress("UNCHECKED_CAST")
+        val categories = args[3] as List<CategoryEntity>
+        val displayConfig = args[4] as BudgetDisplayConfig
+        @Suppress("UNCHECKED_CAST")
+        val snapshots = args[5] as List<com.varsel.expensetracker.data.local.entity.StatementSnapshotEntity>
+        @Suppress("UNCHECKED_CAST")
+        val loans = args[6] as List<LoanSummary>
+        @Suppress("UNCHECKED_CAST")
+        val activeRecurring = args[7] as List<RecurringItem>
+
         val orderMap = displayConfig.orderedBudgetIds.mapIndexed { idx, id -> id to idx }.toMap()
         val sortedRaw = rawBudgets.sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
 
@@ -74,6 +107,18 @@ class BudgetViewModel @Inject constructor(
                 goalAllocations = goalAllocations
             )
         }
+
+        val totalBalance = dashboardUiMapper.map(
+            transactions = transactions,
+            snapshots = snapshots
+        ).balanceSummary.totalBalance
+
+        val affordability = MonthlyAffordabilityCalculator.compute(
+            availableBalance = totalBalance,
+            allBudgets = allBudgetUiModels,
+            loans = loans,
+            recurringItems = activeRecurring
+        )
 
         val visibleBudgets = allBudgetUiModels.filter { it.budget.id !in displayConfig.hiddenBudgetIds }
         val visibleExpenses = visibleBudgets.filter { !it.isGoal }
@@ -98,6 +143,7 @@ class BudgetViewModel @Inject constructor(
             totalGoalTarget = totalGoalTarget,
             totalGoalAllocated = totalGoalAllocated,
             totalGoalRemaining = totalGoalRemaining,
+            affordabilitySummary = affordability,
             isLoading = false,
             availableCategories = categories
         )

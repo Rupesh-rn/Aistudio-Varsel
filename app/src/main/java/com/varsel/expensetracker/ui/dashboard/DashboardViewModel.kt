@@ -208,18 +208,65 @@ class DashboardViewModel @Inject constructor(
                         period = generalConfig.netWorthWidgetPeriod
                     )
 
-                val insights = if (appearanceConfig.actionableInsights) {
-                    baseDashboard.insights
-                } else {
-                    emptyList()
-                }
-
                 val allBudgets = rawBudgets.map { budget ->
                     BudgetCalculator.computeBudgetUiModel(
                         budget = budget,
                         transactions = transactions,
                         goalAllocations = goalAllocations
                     )
+                }
+
+                val affordability = com.varsel.expensetracker.domain.engine.MonthlyAffordabilityCalculator.compute(
+                    availableBalance = baseDashboard.balanceSummary.totalBalance,
+                    allBudgets = allBudgets,
+                    loans = loans,
+                    recurringItems = activeRecurring
+                )
+
+                val insights = if (appearanceConfig.actionableInsights) {
+                    val monthKey = com.varsel.expensetracker.domain.engine.MonthlyAffordabilityCalculator.currentMonthKey()
+                    val dismissedMap = com.varsel.expensetracker.domain.engine.InsightDismissalEngine.deserialize(
+                        raw = appearanceConfig.dismissedInsightsJson,
+                        currentMonthKey = monthKey
+                    )
+                    val combined = buildList {
+                        if (affordability.isShortfall) {
+                            val shortfallFmt = "₹%,.0f".format(affordability.shortfallAmount)
+                            val balanceFmt = "₹%,.0f".format(affordability.availableBalance.coerceAtLeast(0.0))
+                            val parts = buildList {
+                                if (affordability.remainingMonthlyBudget > 0.0) {
+                                    add("₹%,.0f budget left".format(affordability.remainingMonthlyBudget))
+                                }
+                                if (affordability.unpaidEmisDue > 0.0) {
+                                    add("₹%,.0f EMIs".format(affordability.unpaidEmisDue))
+                                }
+                                if (affordability.unpaidRecurringDue > 0.0) {
+                                    add("₹%,.0f subs/bills".format(affordability.unpaidRecurringDue))
+                                }
+                            }.joinToString(" + ")
+                            add(
+                                com.varsel.expensetracker.ui.model.FinancialInsight(
+                                    id = com.varsel.expensetracker.domain.engine.InsightDismissalEngine.INSIGHT_ID_BUDGET_SHORTFALL,
+                                    emoji = "🚨",
+                                    title = "Balance may fall short",
+                                    description = "$shortfallFmt short against $balanceFmt balance to cover $parts this month.",
+                                    type = com.varsel.expensetracker.ui.model.InsightType.ATTENTION,
+                                    metricHighlight = "-$shortfallFmt",
+                                    actionLabel = "Review Budget",
+                                    severityValue = affordability.shortfallAmount,
+                                    actionTarget = com.varsel.expensetracker.ui.model.InsightActionTarget.BUDGETS
+                                )
+                            )
+                        }
+                        addAll(baseDashboard.insights)
+                    }
+                    com.varsel.expensetracker.domain.engine.InsightDismissalEngine.filterVisible(
+                        insights = combined,
+                        dismissed = dismissedMap,
+                        currentMonthKey = monthKey
+                    )
+                } else {
+                    emptyList()
                 }
 
                 val expenseBudgets = allBudgets.filter { !it.isGoal }
@@ -334,6 +381,7 @@ class DashboardViewModel @Inject constructor(
                         totalGoalSaved = totalGoalSaved,
                         isBalanceHidden = resolvedHidden,
                         showNetWorthBreakdown = generalConfig.showNetWorthBreakdown,
+                        affordabilitySummary = affordability,
                         isLoading = false,
                         error = null
                     )
@@ -364,6 +412,42 @@ class DashboardViewModel @Inject constructor(
                     }
                     SafeLog.w("DashboardViewModel", "Failed to persist balance visibility", e)
                 }
+            }
+        }
+    }
+
+    fun ignoreInsight(insight: com.varsel.expensetracker.ui.model.FinancialInsight) {
+        val monthKey = com.varsel.expensetracker.domain.engine.MonthlyAffordabilityCalculator.currentMonthKey()
+        _uiState.update { current ->
+            current.copy(insights = current.insights.filterNot { it.id == insight.id })
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                appearanceRepository.dismissInsight(
+                    insightId = insight.id,
+                    monthKey = monthKey,
+                    severityValue = insight.severityValue
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLog.w("DashboardViewModel", "Failed to persist ignored insight", e)
+            }
+        }
+    }
+
+    fun restoreInsight(insightId: String) {
+        val monthKey = com.varsel.expensetracker.domain.engine.MonthlyAffordabilityCalculator.currentMonthKey()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                appearanceRepository.restoreInsight(
+                    insightId = insightId,
+                    monthKey = monthKey
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLog.w("DashboardViewModel", "Failed to restore ignored insight", e)
             }
         }
     }

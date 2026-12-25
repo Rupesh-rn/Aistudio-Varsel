@@ -31,4 +31,5 @@ object AppearancePreferenceKeys {
     val ACCENT_SCHEME = stringPreferencesKey("accent_scheme")
     val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
     val ACTIONABLE_INSIGHTS = booleanPreferencesKey("actionable_insights")
+    val DISMISSED_INSIGHTS = stringPreferencesKey("dismissed_insights_json")
 }

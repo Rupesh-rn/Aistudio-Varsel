@@ -2,6 +2,8 @@ package com.varsel.expensetracker.data.preference
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import com.varsel.expensetracker.domain.engine.DismissedInsightRecord
+import com.varsel.expensetracker.domain.engine.InsightDismissalEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -13,7 +15,8 @@ data class AppearanceConfig(
     val dynamicColor: Boolean = true,
     val accentScheme: AccentScheme = AccentScheme.EMERALD,
     val amoledDark: Boolean = false,
-    val actionableInsights: Boolean = true
+    val actionableInsights: Boolean = true,
+    val dismissedInsightsJson: String = ""
 )
 
 @Singleton
@@ -34,12 +37,15 @@ class AppearanceRepository @Inject constructor(
 
         val actionableInsights = prefs[AppearancePreferenceKeys.ACTIONABLE_INSIGHTS] ?: true
 
+        val dismissedInsightsJson = prefs[AppearancePreferenceKeys.DISMISSED_INSIGHTS] ?: ""
+
         AppearanceConfig(
             themeMode = themeMode,
             dynamicColor = dynamicColor,
             accentScheme = accentScheme,
             amoledDark = amoledDark,
-            actionableInsights = actionableInsights
+            actionableInsights = actionableInsights,
+            dismissedInsightsJson = dismissedInsightsJson
         )
     }
 
@@ -70,6 +76,37 @@ class AppearanceRepository @Inject constructor(
     suspend fun setActionableInsights(enabled: Boolean) {
         context.appearanceDataStore.edit { prefs ->
             prefs[AppearancePreferenceKeys.ACTIONABLE_INSIGHTS] = enabled
+        }
+    }
+
+    suspend fun dismissInsight(
+        insightId: String,
+        monthKey: String,
+        severityValue: Double?
+    ) {
+        context.appearanceDataStore.edit { prefs ->
+            val current = InsightDismissalEngine.deserialize(
+                raw = prefs[AppearancePreferenceKeys.DISMISSED_INSIGHTS],
+                currentMonthKey = monthKey
+            ).toMutableMap()
+            current[insightId] = DismissedInsightRecord(
+                monthKey = monthKey,
+                severityValue = severityValue
+            )
+            prefs[AppearancePreferenceKeys.DISMISSED_INSIGHTS] =
+                InsightDismissalEngine.serialize(current, monthKey)
+        }
+    }
+
+    suspend fun restoreInsight(insightId: String, monthKey: String) {
+        context.appearanceDataStore.edit { prefs ->
+            val current = InsightDismissalEngine.deserialize(
+                raw = prefs[AppearancePreferenceKeys.DISMISSED_INSIGHTS],
+                currentMonthKey = monthKey
+            ).toMutableMap()
+            current.remove(insightId)
+            prefs[AppearancePreferenceKeys.DISMISSED_INSIGHTS] =
+                InsightDismissalEngine.serialize(current, monthKey)
         }
     }
 }

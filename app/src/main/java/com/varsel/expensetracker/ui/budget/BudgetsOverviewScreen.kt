@@ -37,6 +37,8 @@ import com.varsel.expensetracker.ui.budget.components.AddEditBudgetBottomSheet
 import com.varsel.expensetracker.ui.budget.components.BudgetCard
 import com.varsel.expensetracker.ui.budget.components.BudgetChooserBottomSheet
 import com.varsel.expensetracker.ui.budget.components.ManageBudgetsBottomSheet
+import com.varsel.expensetracker.ui.budget.components.MonthlyAffordabilityCard
+import com.varsel.expensetracker.ui.navigation.LocalDynamicBottomBarPadding
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +75,7 @@ fun BudgetsOverviewScreen(
     )
 
     val floatingNavPadding = com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding.current
+    val dynamicBottomBarPadding = LocalDynamicBottomBarPadding.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -88,7 +91,7 @@ fun BudgetsOverviewScreen(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = floatingNavPadding)
+                modifier = Modifier.padding(bottom = dynamicBottomBarPadding)
             )
         },
         contentWindowInsets = if (floatingNavPadding > 0.dp) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
@@ -177,7 +180,7 @@ fun BudgetsOverviewScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = CircleShape,
                 modifier = Modifier
-                    .padding(bottom = floatingNavPadding)
+                    .padding(bottom = dynamicBottomBarPadding)
                     .testTag("add_budget_fab")
             ) {
                 Icon(
@@ -198,6 +201,12 @@ fun BudgetsOverviewScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            state.affordabilitySummary?.takeIf { it.hasActiveMonthlyBudget }?.let { summary ->
+                item(key = "monthly_affordability_summary") {
+                    MonthlyAffordabilityCard(summary = summary)
+                }
+            }
+
             // Expense Budgets Section
             if (state.expenseBudgetGroups.isNotEmpty()) {
                 item(key = "section_header_budgets") {

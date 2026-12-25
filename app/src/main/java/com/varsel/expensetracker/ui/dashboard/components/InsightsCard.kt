@@ -1,9 +1,21 @@
 package com.varsel.expensetracker.ui.dashboard.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -11,36 +23,53 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.model.FinancialInsight
+import com.varsel.expensetracker.ui.model.InsightActionTarget
 import com.varsel.expensetracker.ui.model.InsightType
-import com.varsel.expensetracker.ui.theme.isDark
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InsightsCard(
     insights: List<FinancialInsight>,
     modifier: Modifier = Modifier,
+    onInsightAction: (FinancialInsight) -> Unit = {},
+    onIgnoreInsight: (FinancialInsight) -> Unit = {},
     onNavigateToAnalytics: () -> Unit = {},
-    onNavigateToTransactions: () -> Unit = {}
+    onNavigateToTransactions: () -> Unit = {},
+    onNavigateToBudgets: () -> Unit = {},
+    onNavigateToImport: () -> Unit = {},
+    onNavigateToRecurring: () -> Unit = {}
 ) {
     if (insights.isEmpty()) return
 
-    val isDark = MaterialTheme.colorScheme.isDark
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { insights.size })
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Section Header with Insight Counter & Smart Badge
+        // Section Header with Expressive Pill Counter Indicators
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -52,15 +81,15 @@ fun InsightsCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    modifier = Modifier.size(26.dp)
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(28.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.AutoAwesome,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(15.dp)
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -75,18 +104,23 @@ fun InsightsCard(
             if (insights.size > 1) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     repeat(insights.size) { index ->
                         val isSelected = pagerState.currentPage == index
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (isSelected) 20.dp else 6.dp,
+                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                            label = "insight_dot_width"
+                        )
                         Box(
                             modifier = Modifier
-                                .height(5.dp)
-                                .width(if (isSelected) 16.dp else 5.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .height(6.dp)
+                                .width(dotWidth)
+                                .clip(CircleShape)
                                 .background(
                                     if (isSelected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                                 )
                         )
                     }
@@ -94,22 +128,27 @@ fun InsightsCard(
             }
         }
 
-        // Swipeable Actionable Bento Card Deck
+        // Swipeable Expressive Insight Deck
         HorizontalPager(
             state = pagerState,
+            key = { index -> insights.getOrNull(index)?.id ?: index },
             modifier = Modifier.fillMaxWidth(),
-            pageSpacing = 10.dp
+            pageSpacing = 12.dp
         ) { page ->
             val insight = insights[page]
             ActionableInsightTile(
                 insight = insight,
                 onActionClick = {
-                    when (insight.type) {
-                        InsightType.POSITIVE -> onNavigateToAnalytics()
-                        InsightType.ATTENTION -> onNavigateToTransactions()
-                        InsightType.NEUTRAL -> onNavigateToAnalytics()
+                    onInsightAction(insight)
+                    when (insight.actionTarget) {
+                        InsightActionTarget.BUDGETS -> onNavigateToBudgets()
+                        InsightActionTarget.ANALYTICS -> onNavigateToAnalytics()
+                        InsightActionTarget.TRANSACTIONS -> onNavigateToTransactions()
+                        InsightActionTarget.IMPORT -> onNavigateToImport()
+                        InsightActionTarget.RECURRING -> onNavigateToRecurring()
                     }
-                }
+                },
+                onIgnoreClick = { onIgnoreInsight(insight) }
             )
         }
     }
@@ -118,48 +157,56 @@ fun InsightsCard(
 @Composable
 private fun ActionableInsightTile(
     insight: FinancialInsight,
-    onActionClick: () -> Unit
+    onActionClick: () -> Unit,
+    onIgnoreClick: () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.isDark
+    val colorScheme = MaterialTheme.colorScheme
 
-    val (accentColor, bgColor, borderColor, actionTag) = when (insight.type) {
-        InsightType.POSITIVE -> {
-            val primary = if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
-            val bg = if (isDark) Color(0xFF0F291E).copy(alpha = 0.75f) else Color(0xFFF0FDF4)
-            val border = if (isDark) Color(0xFF166534).copy(alpha = 0.60f) else Color(0xFFBBF7D0)
-            Quad(primary, bg, border, "Momentum")
-        }
-        InsightType.ATTENTION -> {
-            val primary = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626)
-            val bg = if (isDark) Color(0xFF2C1518).copy(alpha = 0.75f) else Color(0xFFFEF2F2)
-            val border = if (isDark) Color(0xFF991B1B).copy(alpha = 0.60f) else Color(0xFFFECACA)
-            Quad(primary, bg, border, "Action Needed")
-        }
-        InsightType.NEUTRAL -> {
-            val primary = MaterialTheme.colorScheme.primary
-            val bg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
-            val border = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
-            Quad(primary, bg, border, "Overview")
-        }
+    val (accentColor, containerColor, borderColor, badgeBg, badgeText, actionTag) = when (insight.type) {
+        InsightType.POSITIVE -> InsightPalette(
+            accent = colorScheme.primary,
+            container = colorScheme.primaryContainer.copy(alpha = 0.42f),
+            border = colorScheme.primary.copy(alpha = 0.35f),
+            badgeBg = colorScheme.primaryContainer,
+            badgeText = colorScheme.onPrimaryContainer,
+            defaultTag = "Momentum"
+        )
+        InsightType.ATTENTION -> InsightPalette(
+            accent = colorScheme.error,
+            container = colorScheme.errorContainer.copy(alpha = 0.55f),
+            border = colorScheme.error.copy(alpha = 0.4f),
+            badgeBg = colorScheme.errorContainer,
+            badgeText = colorScheme.onErrorContainer,
+            defaultTag = "Action Needed"
+        )
+        InsightType.NEUTRAL -> InsightPalette(
+            accent = colorScheme.secondary,
+            container = colorScheme.surfaceContainerLow,
+            border = colorScheme.outlineVariant.copy(alpha = 0.55f),
+            badgeBg = colorScheme.secondaryContainer,
+            badgeText = colorScheme.onSecondaryContainer,
+            defaultTag = "Overview"
+        )
     }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onActionClick),
-        shape = RoundedCornerShape(20.dp),
-        color = bgColor,
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onActionClick)
+            .testTag("insight_card_${insight.id}"),
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Top Row: Emoji + Title + Metric Badge
+            // Top Row: Emoji badge + Title + Highlight Metric pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -168,17 +215,17 @@ private fun ActionableInsightTile(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = accentColor.copy(alpha = 0.14f),
-                        modifier = Modifier.size(34.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        color = badgeBg,
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = insight.emoji,
-                                fontSize = 17.sp
+                                fontSize = 18.sp
                             )
                         }
                     }
@@ -186,77 +233,98 @@ private fun ActionableInsightTile(
                     Text(
                         text = insight.title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Highlight Metric Tag or Status Tag
-                val tagText = insight.metricHighlight ?: actionTag
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = accentColor.copy(alpha = 0.14f)
+                    shape = RoundedCornerShape(10.dp),
+                    color = badgeBg
                 ) {
                     Text(
-                        text = tagText,
+                        text = insight.metricHighlight ?: actionTag,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
                         ),
-                        color = accentColor,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                        color = badgeText,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            // Middle Description
+            // Description — allow 3 lines so itemized balance-vs-budget breakdowns stay readable
             Text(
                 text = insight.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colorScheme.onSurfaceVariant,
                 lineHeight = 18.sp,
-                maxLines = 2
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
             )
 
-            // Bottom 1-Tap Action Pill
+            // Action Row: Ignore button + Primary tonal pill CTA (48.dp touch targets guaranteed)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val buttonText = insight.actionLabel ?: "View Details"
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = accentColor.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onActionClick)
+                TextButton(
+                    onClick = onIgnoreClick,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag("ignore_insight_${insight.id}")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = buttonText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp
-                            ),
-                            color = accentColor
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.VisibilityOff,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Ignore",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = onActionClick,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = badgeBg,
+                        contentColor = badgeText
+                    ),
+                    modifier = Modifier.testTag("action_insight_${insight.id}")
+                ) {
+                    Text(
+                        text = insight.actionLabel ?: "View Details",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
         }
     }
 }
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class InsightPalette<C>(
+    val accent: C,
+    val container: C,
+    val border: C,
+    val badgeBg: C,
+    val badgeText: C,
+    val defaultTag: String
+)

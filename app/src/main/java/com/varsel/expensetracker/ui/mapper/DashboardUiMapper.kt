@@ -728,12 +728,15 @@ private fun calculateEffectiveExpense(
                 val formattedAmount = "₹%,.0f".format(topCategory.value)
                 insights.add(
                     FinancialInsight(
+                        id = com.varsel.expensetracker.domain.engine.InsightDismissalEngine.INSIGHT_ID_TOP_CATEGORY,
                         emoji = emoji,
                         title = "${topCategory.key} is top expense",
                         description = "Accounts for $percentage% ($formattedAmount) of your spending this month.",
                         type = InsightType.NEUTRAL,
                         metricHighlight = formattedAmount,
-                        actionLabel = "Review Category"
+                        actionLabel = "Review Category",
+                        severityValue = topCategory.value,
+                        actionTarget = com.varsel.expensetracker.ui.model.InsightActionTarget.ANALYTICS
                     )
                 )
             }
@@ -747,24 +750,30 @@ private fun calculateEffectiveExpense(
                 val pctVal = abs(expenseChangePercent.toInt())
                 insights.add(
                     FinancialInsight(
+                        id = com.varsel.expensetracker.domain.engine.InsightDismissalEngine.INSIGHT_ID_MOM_DROP,
                         emoji = "📉",
                         title = "Spending is down",
                         description = "You spent $formattedDiff less than this time last month (↓ $pctVal%).",
                         type = InsightType.POSITIVE,
                         metricHighlight = "↓ $pctVal%",
-                        actionLabel = "View Trend"
+                        actionLabel = "View Trend",
+                        severityValue = abs(expenseChangePercent),
+                        actionTarget = com.varsel.expensetracker.ui.model.InsightActionTarget.ANALYTICS
                     )
                 )
             } else if (expenseChangePercent > 10) {
                 val pctVal = expenseChangePercent.toInt()
                 insights.add(
                     FinancialInsight(
+                        id = com.varsel.expensetracker.domain.engine.InsightDismissalEngine.INSIGHT_ID_MOM_SPIKE,
                         emoji = "📈",
                         title = "Spending has increased",
                         description = "You're spending $pctVal% ($formattedDiff) more compared to last month.",
                         type = InsightType.ATTENTION,
                         metricHighlight = "↑ $pctVal%",
-                        actionLabel = "Analyze Spike"
+                        actionLabel = "Analyze Spike",
+                        severityValue = expenseChangePercent,
+                        actionTarget = com.varsel.expensetracker.ui.model.InsightActionTarget.TRANSACTIONS
                     )
                 )
             }
@@ -778,24 +787,30 @@ private fun calculateEffectiveExpense(
             if (netSavings >= 0) {
                 insights.add(
                     FinancialInsight(
+                        id = com.varsel.expensetracker.domain.engine.InsightDismissalEngine.INSIGHT_ID_MONTHLY_SURPLUS,
                         emoji = "💰",
                         title = "Net Savings: $savingsRate%",
                         description = "$formattedSavings net surplus saved from this month's income.",
                         type = InsightType.POSITIVE,
                         metricHighlight = "$savingsRate% Saved",
-                        actionLabel = "View Surplus"
+                        actionLabel = "View Surplus",
+                        severityValue = netSavings,
+                        actionTarget = com.varsel.expensetracker.ui.model.InsightActionTarget.ANALYTICS
                     )
                 )
             } else {
                 val formattedDeficit = "₹%,.0f".format(abs(netSavings))
                 insights.add(
                     FinancialInsight(
+                        id = com.varsel.expensetracker.domain.engine.InsightDismissalEngine.INSIGHT_ID_MONTHLY_DEFICIT,
                         emoji = "⚠️",
                         title = "Deficit this month",
                         description = "Expenses exceeded total income by $formattedDeficit this month.",
                         type = InsightType.ATTENTION,
                         metricHighlight = "-$formattedDeficit",
-                        actionLabel = "Review Expenses"
+                        actionLabel = "Review Expenses",
+                        severityValue = abs(netSavings),
+                        actionTarget = com.varsel.expensetracker.ui.model.InsightActionTarget.TRANSACTIONS
                     )
                 )
             }
@@ -804,12 +819,14 @@ private fun calculateEffectiveExpense(
         if (insights.isEmpty()) {
             insights.add(
                 FinancialInsight(
+                    id = com.varsel.expensetracker.domain.engine.InsightDismissalEngine.INSIGHT_ID_QUICK_START,
                     emoji = "💡",
                     title = "Automated Insights",
                     description = "Import your monthly bank statements to view instant spending analytics and savings rates.",
                     type = InsightType.NEUTRAL,
                     metricHighlight = "Quick Start",
-                    actionLabel = "Import Statements"
+                    actionLabel = "Import Statements",
+                    actionTarget = com.varsel.expensetracker.ui.model.InsightActionTarget.IMPORT
                 )
             )
         }
