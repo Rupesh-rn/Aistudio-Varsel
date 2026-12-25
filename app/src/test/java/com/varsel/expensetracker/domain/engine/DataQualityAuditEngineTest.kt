@@ -108,6 +108,7 @@ class DataQualityAuditEngineTest {
                 override suspend fun getPaymentByIdSync(id: Long): LoanPaymentEntity? = null
                 override suspend fun updateLinkedTransaction(paymentId: Long, transactionId: Long?) {}
                 override suspend fun clearLinksForTransactionId(transactionId: Long) {}
+                override suspend fun clearLinksForSnapshot(snapshotId: Long) {}
                 override suspend fun insertPayment(payment: LoanPaymentEntity): Long = 0L
                 override suspend fun insertPayments(payments: List<LoanPaymentEntity>) {}
                 override suspend fun updatePayment(payment: LoanPaymentEntity) {}
