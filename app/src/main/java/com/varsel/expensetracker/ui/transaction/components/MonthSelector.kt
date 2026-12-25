@@ -24,6 +24,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.transaction.TransactionMonth
+import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -43,12 +47,25 @@ fun MonthSelector(
     onMonthSelected: (TransactionMonth) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Chronological order: oldest month on the left, latest month last on the right
+    val orderedMonths = remember(months) {
+        months.sortedBy { it.yearMonth }
+    }
+    val currentYear = remember { YearMonth.now().year }
     val listState = rememberLazyListState()
+    var hasInitialScrolled by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedMonth, months) {
-        val targetIndex = months.indexOfFirst { it == selectedMonth }
+    LaunchedEffect(selectedMonth, orderedMonths) {
+        val targetIndex = orderedMonths.indexOfFirst { it == selectedMonth }
+            .takeIf { it >= 0 }
+            ?: orderedMonths.lastIndex
         if (targetIndex >= 0) {
-            listState.animateScrollToItem(targetIndex)
+            if (!hasInitialScrolled) {
+                listState.scrollToItem(targetIndex)
+                hasInitialScrolled = true
+            } else {
+                listState.animateScrollToItem(targetIndex)
+            }
         }
     }
 
@@ -62,7 +79,7 @@ fun MonthSelector(
         verticalAlignment = Alignment.CenterVertically
     ) {
         itemsIndexed(
-            items = months,
+            items = orderedMonths,
             key = { _, month -> month.yearMonth.toString() }
         ) { _, month ->
             val isSelected = month == selectedMonth
@@ -97,8 +114,12 @@ fun MonthSelector(
             )
 
             val shortMonth = month.yearMonth.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-            val shortYear = (month.yearMonth.year % 100).toString().padStart(2, '0')
-            val label = "$shortMonth '$shortYear"
+            val label = if (month.yearMonth.year == currentYear) {
+                shortMonth
+            } else {
+                val shortYear = (month.yearMonth.year % 100).toString().padStart(2, '0')
+                "$shortMonth '$shortYear"
+            }
 
             Box(
                 modifier = Modifier
