@@ -5,10 +5,10 @@ import javax.inject.Inject
 class FieldInterpreter @Inject constructor() {
 
     private val ifscRegex =
-        Regex("^[A-Z]{4}0[A-Z0-9]{6}$")
+        Regex("^[A-Za-z]{4}0[A-Za-z0-9]{6}$")
 
     private val maskedAccountRegex =
-        Regex("^[A-Za-z0-9]*[Xx*]{2,}[A-Za-z0-9]*$", RegexOption.IGNORE_CASE)
+        Regex("^[A-Za-z0-9]*[Xx*]{2,}[A-Za-z0-9]*$")
 
     private val upiRegex =
         Regex(".+@.+", RegexOption.IGNORE_CASE)
@@ -25,7 +25,10 @@ class FieldInterpreter @Inject constructor() {
         "ECS",
         "ATM",
         "POS",
-        "CARD"
+        "CARD",
+        "P2A",
+        "P2P",
+        "P2U"
     )
 
     private val genericWords = setOf(
@@ -38,7 +41,12 @@ class FieldInterpreter @Inject constructor() {
         "NEFT",
         "RTGS",
         "ACH",
-        "ECS"
+        "ECS",
+        "P2A",
+        "P2P",
+        "P2U",
+        "CR",
+        "DR"
     )
 
     fun interpret(
@@ -63,25 +71,25 @@ class FieldInterpreter @Inject constructor() {
             when {
 
                 ifsc == null &&
-                        ifscRegex.matches(field) -> {
+                    ifscRegex.matches(field) -> {
 
-                    ifsc = field
+                    ifsc = field.uppercase()
                 }
 
                 account == null &&
-                        maskedAccountRegex.matches(field) -> {
+                    (maskedAccountRegex.matches(field) || DescriptionFormatter.isMaskedIdentifier(field)) -> {
 
                     account = field
                 }
 
                 upiId == null &&
-                        upiRegex.matches(field) -> {
+                    upiRegex.matches(field) -> {
 
                     upiId = field
                 }
 
                 reference == null &&
-                        referenceRegex.matches(field) -> {
+                    referenceRegex.matches(field) -> {
 
                     reference = field
                 }
@@ -91,8 +99,8 @@ class FieldInterpreter @Inject constructor() {
                     channel = field.uppercase()
                 }
 
-                isNoise(field) -> {
-                    // Ignore OCR garbage
+                isNoise(field) || isStatementMetadata(field) -> {
+                    // Ignore OCR / branch / metadata garbage
                 }
 
                 else -> {
@@ -103,41 +111,32 @@ class FieldInterpreter @Inject constructor() {
         }
 
         //--------------------------------------------------------
-        // Merchant
+        // Merchant (first non-generic meaningful token)
         //--------------------------------------------------------
 
         val merchant = remaining.firstOrNull {
-
             val upper = it.uppercase()
-
             upper !in genericWords &&
-                    !isNoise(it)
+                !isNoise(it) &&
+                !isStatementMetadata(it)
         }
 
         //--------------------------------------------------------
-        // Purpose
+        // Purpose (Indian Bank puts UPI / payment notes in the last token)
         //--------------------------------------------------------
 
-      var purpose: String? = null
+        var purpose: String? = null
 
-for (i in remaining.indices.reversed()) {
+        for (i in remaining.indices.reversed()) {
+            val value = remaining[i]
 
-    val value = remaining[i]
+            if (isNoise(value)) continue
+            if (isStatementMetadata(value)) continue
+            if (!value.any { ch -> ch.isLetter() }) continue
 
-    if (isNoise(value))
-        continue
-
-    if (isStatementMetadata(value))
-        continue
-
-    if (!value.any { ch -> ch.isLetter() })
-        continue
-
-    purpose = value
-
-    break
-
-}
+            purpose = value
+            break
+        }
 
         return TransactionFields(
             ifsc = ifsc,
@@ -152,7 +151,7 @@ for (i in remaining.indices.reversed()) {
     }
 
     //--------------------------------------------------------
-    // OCR Noise Detector
+    // OCR / Banking Noise Detector
     //--------------------------------------------------------
 
     private fun isNoise(
@@ -172,48 +171,52 @@ for (i in remaining.indices.reversed()) {
         if (text.matches(Regex("^[^A-Za-z0-9]+$")))
             return true
 
-        // XXXXXX or masked accounts/cards
-        if (text.matches(Regex("^X+$", RegexOption.IGNORE_CASE)) || text.contains("XX", ignoreCase = true) || text.contains("**"))
+        // Strict masked account/card detection (preserves names with single 'X')
+        if (DescriptionFormatter.isMaskedIdentifier(text))
             return true
 
         // Card ending or account ending artifacts
         if (Regex("""(?i)^(?:for\s+)?(?:card|account|ac)?\s*ending\s*\d+$""").matches(text))
             return true
 
+        // Trailing IFSC routing suffix without @ (e.g. "02.ifsc.npci")
+        if (text.lowercase().contains(".ifsc.npci"))
+            return true
+
+        // Bare Indian Bank transfer prefixes
+        val upper = text.uppercase()
+        if (upper.startsWith("TRANSFER FROM") || upper.startsWith("TRANSFER TO")) {
+            val remainder = upper.removePrefix("TRANSFER FROM").removePrefix("TRANSFER TO").trim()
+            if (remainder.isBlank() || remainder.matches(Regex("""[\dX*\s]+"""))) {
+                return true
+            }
+        }
+
         return false
     }
 
     private fun isStatementMetadata(
+        value: String
+    ): Boolean {
+        val text = value.uppercase().trim()
 
-    value: String
+        val metadata = listOf(
+            "BRANCH",
+            "ATM SERVICE BRANCH",
+            "ACCOUNT NO",
+            "ACCOUNT NUMBER",
+            "CUSTOMER ID",
+            "IFSC",
+            "MICR",
+            "AVAILABLE BALANCE",
+            "CLOSING BALANCE",
+            "OPENING BALANCE",
+            "STATEMENT",
+            "PAGE"
+        )
 
-): Boolean {
-
-    val text = value.uppercase().trim()
-
-    val metadata = listOf(
-
-        "BRANCH",
-        "ATM SERVICE BRANCH",
-        "ACCOUNT",
-        "ACCOUNT NO",
-        "ACCOUNT NUMBER",
-        "CUSTOMER ID",
-        "IFSC",
-        "MICR",
-        "AVAILABLE BALANCE",
-        "CLOSING BALANCE",
-        "OPENING BALANCE",
-        "STATEMENT",
-        "PAGE"
-
-    )
-
-    return metadata.any {
-
-        text.contains(it)
-
+        return metadata.any {
+            text.contains(it)
+        }
     }
-
-}
 }

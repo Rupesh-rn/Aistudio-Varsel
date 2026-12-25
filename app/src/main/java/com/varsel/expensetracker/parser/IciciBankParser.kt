@@ -523,73 +523,129 @@ return false
             allRemarksLines.add(blockLines[i])
         }
 
-        // Remove amount tokens from remarks
-        val cleanedRemarks = allRemarksLines.joinToString(" ") { line ->
-            line.replace(amountRegex, "").trim()
-        }.trim()
+        // Remove amount tokens per line, then rejoin wrapped lines cleanly
+        val cleanedRemarks = SmartLineJoiner.join(
+            allRemarksLines.map { line -> line.replace(amountRegex, "").trim() }
+        )
 
         var reference: String? = null
         var mainPartyName: String? = null
         var subPurpose: String? = null
 
-        // 1. Check for NEFT pattern: NEFT-<UTR>-<BENEFICIARY>-<DETAILS>
-        val neftRegex = Regex("""NEFT-([A-Za-z0-9]+)-([^-]+)(?:-(.+))?""", RegexOption.IGNORE_CASE)
+        // 1. Check for NEFT pattern: NEFT-<UTR>-<rest> (handles embedded hyphens like 2025-26, AUG-25, and //ATTN//)
+        val neftRegex = Regex("""NEFT-([A-Za-z0-9]+)-(.+)""", RegexOption.IGNORE_CASE)
         val neftMatch = neftRegex.find(cleanedRemarks)
 
         if (neftMatch != null) {
             reference = neftMatch.groupValues[1].trim()
-            val rawBeneficiary = neftMatch.groupValues[2].trim()
-            val details = neftMatch.groupValues.getOrNull(3)?.trim() ?: ""
+            val neftTail = neftMatch.groupValues[2].trim()
+            val neftBody = neftTail.substringBefore("//ATTN//").trim()
+            val bodyUpper = neftBody.uppercase()
 
-            mainPartyName = formatCleanName(rawBeneficiary)
+            when {
+                Regex("""\bSALARY\b""").containsMatchIn(bodyUpper) -> {
+                    subPurpose = "Salary"
+                }
 
-            if (details.contains("SALARY", ignoreCase = true)) {
-                subPurpose = "Salary"
+                Regex("""\bREFUND\b""").containsMatchIn(bodyUpper) -> {
+                    val isTaxRefund = Regex("""\b(?:TAX|ITR|CBDT|CPC|TDS)\b|\b20\d{2}-\d{2}\b""")
+                        .containsMatchIn(bodyUpper)
+                    subPurpose = if (isTaxRefund) "Tax Refund" else "Refund"
+                }
+
+                else -> {
+                    // Strip trailing bank codes/IFSC/account numbers after last hyphenated ref
+                    val segments = neftBody.split("-")
+                        .map { it.trim() }
+                        .filter { seg ->
+                            seg.isNotBlank() &&
+                                !seg.matches(Regex("""^[A-Za-z]{4}0[A-Za-z0-9]{4,}$""")) &&
+                                !seg.matches(Regex("""^\d{8,}$""")) &&
+                                !seg.uppercase().startsWith("INB") &&
+                                !DescriptionFormatter.isMaskedIdentifier(seg)
+                        }
+                    val beneficiary = segments.joinToString(" ").trim().ifBlank { neftBody }
+                    mainPartyName = formatCleanName(beneficiary)
+                }
             }
         }
 
-        // 2. Check for MMT/IMPS pattern: MMT/IMPS/<RRN>/<Purpose>/<Name>/<IFSC>
+        // 2. Check for MMT/IMPS pattern: MMT/IMPS/<RRN>/<Note>/<Beneficiary>/<IFSC>
         val impsRegex = Regex("""(?:MMT/IMPS|IMPS)/([0-9A-Za-z]+)/([^/]+)(?:/([^/]+))?(?:/([^/]+))?""", RegexOption.IGNORE_CASE)
-        val impsMatch = impsRegex.find(cleanedRemarks)
+        val impsMatch = if (neftMatch == null) impsRegex.find(cleanedRemarks) else null
 
         if (impsMatch != null) {
             reference = impsMatch.groupValues[1].trim()
-            val segment1 = impsMatch.groupValues.getOrNull(2)?.trim() ?: ""
-            val segment2 = impsMatch.groupValues.getOrNull(3)?.trim() ?: ""
-            val segment3 = impsMatch.groupValues.getOrNull(4)?.trim() ?: ""
+            val segment1 = impsMatch.groupValues.getOrNull(2)?.trim().orEmpty()
+            val segment2 = impsMatch.groupValues.getOrNull(3)?.trim().orEmpty()
 
-            // In ICICI statements:
-            // segment1 = user note or remark ("Room rent eb bi", "For ticket", "B gym", "cc emi")
-            // segment2 = beneficiary name ("Rupesh Kum", "Krishnan", "Trainer")
-            // segment3 = IFSC code ("BINB001234", "IDIB0001234")
-            //
-            // The user explicitly does NOT want the top bold redundant name in the cleaned description.
-            // Priority:
-            // 1. If segment1 is a valid note/purpose, use segment1 as the primary description (e.g. "Room Rent Eb Bi", "For Ticket", "Gym", "CC EMI").
-            // 2. If segment1 is empty or generic, use segment2.
-            val cleanSegment1 = formatCleanName(segment1)
-            val cleanSegment2 = formatCleanName(segment2)
+            val meaningfulNote = segment1.takeIf {
+                it.isNotBlank() && !DescriptionFormatter.isGenericNote(it) && !DescriptionFormatter.isMaskedIdentifier(it)
+            }
+            val meaningfulBeneficiary = segment2.takeIf {
+                it.isNotBlank() && !DescriptionFormatter.isGenericNote(it) && !DescriptionFormatter.isMaskedIdentifier(it)
+            }
 
-            if (cleanSegment1.isNotBlank()) {
-                mainPartyName = cleanSegment1
-            } else if (cleanSegment2.isNotBlank()) {
-                mainPartyName = cleanSegment2
+            mainPartyName = when {
+                meaningfulNote != null -> formatCleanName(meaningfulNote)
+                meaningfulBeneficiary != null -> formatCleanName(meaningfulBeneficiary)
+                else -> null
             }
         }
 
-        // 3. Check for UPI pattern: UPI/<RRN>/<Payee>/<VPA>/<Note>
-        val upiRegex = Regex("""UPI/([0-9]{12})/([^/]+)(?:/([^/]+))?(?:/([^/]+))?""", RegexOption.IGNORE_CASE)
-        val upiMatch = upiRegex.find(cleanedRemarks)
+        // 3. Check for UPI pattern: UPI/<Ref>/<Payee>/<VPA>/<Note> (flexible ref length)
+        val upiRegex = Regex("""UPI/([0-9A-Za-z]{8,18})/([^/]+)(?:/([^/]+))?(?:/([^/]+))?""", RegexOption.IGNORE_CASE)
+        val upiMatch = if (neftMatch == null && impsMatch == null) upiRegex.find(cleanedRemarks) else null
 
         if (upiMatch != null) {
             reference = upiMatch.groupValues[1].trim()
-            val payee = upiMatch.groupValues.getOrNull(2)?.trim() ?: ""
-            val note = upiMatch.groupValues.getOrNull(4)?.trim() ?: ""
-            mainPartyName = formatCleanName(payee)
-            if (note.isNotBlank()) subPurpose = formatCleanName(note)
+            val payee = upiMatch.groupValues.getOrNull(2)?.trim().orEmpty()
+            val vpa = upiMatch.groupValues.getOrNull(3)?.trim().orEmpty()
+            val note = upiMatch.groupValues.getOrNull(4)?.trim().orEmpty()
+
+            val meaningfulNote = note.takeIf { it.isNotBlank() && !DescriptionFormatter.isGenericNote(it) }
+            val meaningfulPayee = payee.takeIf {
+                it.isNotBlank() && !it.contains("@") && !DescriptionFormatter.isGenericNote(it)
+            }
+            val vpaMerchant = DescriptionFormatter.extractMerchantFromVpa(
+                vpa.takeIf { it.contains("@") } ?: payee.takeIf { it.contains("@") }
+            )
+
+            mainPartyName = when {
+                meaningfulNote != null -> formatCleanName(meaningfulNote)
+                meaningfulPayee != null -> formatCleanName(meaningfulPayee)
+                vpaMerchant != null -> vpaMerchant
+                else -> null
+            }
         }
 
-        // 4. Extract standalone RRN or UTR if not yet found
+        // 4. Check for BIL/ONL, INF, or VPS online/bill-pay patterns
+        if (mainPartyName.isNullOrBlank() && subPurpose.isNullOrBlank()) {
+            val bilMatch = Regex("""(?:BIL/ONL|BIL|INF)/([0-9A-Za-z]+)/([^/]+)(?:/([^/]+))?""", RegexOption.IGNORE_CASE)
+                .find(cleanedRemarks)
+            val vpsMatch = Regex("""VPS/([^/]+)(?:/([^/]+))?""", RegexOption.IGNORE_CASE)
+                .find(cleanedRemarks)
+            when {
+                bilMatch != null -> {
+                    reference = bilMatch.groupValues[1].trim()
+                    val seg1 = bilMatch.groupValues.getOrNull(2)?.trim().orEmpty()
+                    val seg2 = bilMatch.groupValues.getOrNull(3)?.trim().orEmpty()
+                    val candidate = listOf(seg2, seg1).firstOrNull {
+                        it.isNotBlank() && !DescriptionFormatter.isGenericNote(it) && !DescriptionFormatter.isMaskedIdentifier(it)
+                    }
+                    if (candidate != null) mainPartyName = formatCleanName(candidate)
+                }
+
+                vpsMatch != null -> {
+                    val merchant = vpsMatch.groupValues.getOrNull(1)?.trim().orEmpty()
+                    if (merchant.isNotBlank() && !DescriptionFormatter.isGenericNote(merchant)) {
+                        mainPartyName = formatCleanName(merchant)
+                    }
+                }
+            }
+        }
+
+        // 5. Extract standalone RRN or UTR if not yet found
         if (reference == null) {
             val rrnMatch = Regex("""\b([0-9]{10,18})\b""").find(cleanedRemarks)
             if (rrnMatch != null) {
@@ -597,15 +653,18 @@ return false
             }
         }
 
-        // 5. If mainPartyName is still blank, take from the top remarks line
-        if (mainPartyName.isNullOrBlank()) {
+        // 6. If mainPartyName and subPurpose are still blank, take from the top remarks line
+        if (mainPartyName.isNullOrBlank() && subPurpose.isNullOrBlank()) {
             val topCandidate = allRemarksLines.firstOrNull { line ->
                 val upper = line.uppercase()
                 !upper.startsWith("MMT/IMPS") &&
-                !upper.startsWith("NEFT-") &&
-                !upper.startsWith("UPI/") &&
-                !upper.contains("INR") &&
-                line.any { it.isLetter() }
+                    !upper.startsWith("NEFT-") &&
+                    !upper.startsWith("UPI/") &&
+                    !upper.startsWith("BIL/") &&
+                    !upper.startsWith("VPS/") &&
+                    !upper.startsWith("INF/") &&
+                    !upper.contains("INR") &&
+                    line.any { it.isLetter() }
             }
 
             if (topCandidate != null) {
@@ -613,19 +672,13 @@ return false
             }
         }
 
-        // Build final description
+        // Build final description (prefer clear detected purpose/tag over party name)
         val finalDescription = when {
-            !mainPartyName.isNullOrBlank() && !subPurpose.isNullOrBlank() && !mainPartyName.equals(subPurpose, ignoreCase = true) -> {
-                "$mainPartyName - $subPurpose"
-            }
-            !mainPartyName.isNullOrBlank() -> {
-                mainPartyName
-            }
-            !subPurpose.isNullOrBlank() -> {
-                subPurpose
-            }
+            !subPurpose.isNullOrBlank() -> subPurpose
+            !mainPartyName.isNullOrBlank() -> mainPartyName
             else -> {
-                descriptionCleaner.clean(cleanedRemarks).takeIf { it.isNotBlank() } ?: "ICICI Transaction"
+                val cleaned = descriptionCleaner.clean(cleanedRemarks)
+                DescriptionFormatter.formatTitleCase(cleaned).ifBlank { "ICICI Transaction" }
             }
         }
 
@@ -637,18 +690,7 @@ return false
     }
 
     private fun formatCleanName(raw: String): String {
-        val uppercaseAcronyms = setOf("EMI", "UPI", "IMPS", "NEFT", "RTGS", "ATM", "POS", "INR", "IFSC")
-        return raw.replace(Regex("""[/\\_]+"""), " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-            .split(" ")
-            .joinToString(" ") { word ->
-                if (uppercaseAcronyms.contains(word.uppercase())) {
-                    word.uppercase()
-                } else {
-                    word.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
-                }
-            }
+        return DescriptionFormatter.formatTitleCase(raw)
     }
 
     private fun inferTypeFromText(text: String): TransactionType {

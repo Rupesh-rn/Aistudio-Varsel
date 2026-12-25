@@ -9,120 +9,52 @@ class DisplayDescriptionBuilder @Inject constructor() {
         fallback: String
     ): String {
 
-        val merchant =
-            fields.merchant
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
+        val merchant = fields.merchant
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !DescriptionFormatter.isMaskedIdentifier(it) }
 
-        val purpose =
-            fields.purpose
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
+        val purpose = fields.purpose
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !DescriptionFormatter.isMaskedIdentifier(it) }
 
         //----------------------------------------------------
-        // Prefer a meaningful purpose
+        // 1. Prefer a meaningful (non-generic) note / purpose
         //----------------------------------------------------
-
-        if (purpose != null) {
-            val cleanedPurpose =
-                purpose
-                    .replace(Regex("\\.+$"), "")
-                    .trim()
-
-            if (!isGenericPurpose(cleanedPurpose)) {
-                val formatted = cleanedPurpose
-                    .replaceFirstChar {
-                        if (it.isLowerCase())
-                            it.titlecase()
-                        else
-                            it.toString()
-                    }
-                return cleanArtifacts(formatted)
-            }
+        if (purpose != null && !DescriptionFormatter.isGenericNote(purpose)) {
+            val cleaned = DescriptionFormatter.formatTitleCase(
+                purpose.replace(Regex("""\.+$"""), "").trim()
+            )
+            if (cleaned.isNotBlank()) return cleaned
         }
 
         //----------------------------------------------------
-        // Otherwise use merchant
+        // 2. Fallback to merchant / payee name
         //----------------------------------------------------
+        if (merchant != null && !DescriptionFormatter.isGenericNote(merchant)) {
+            val cleaned = DescriptionFormatter.formatTitleCase(merchant)
+            if (cleaned.isNotBlank()) return cleaned
+        }
+
+        //----------------------------------------------------
+        // 3. Fallback to readable merchant rescued from UPI VPA
+        //----------------------------------------------------
+        val vpaMerchant = DescriptionFormatter.extractMerchantFromVpa(fields.upiId)
+        if (!vpaMerchant.isNullOrBlank()) {
+            return vpaMerchant
+        }
+
+        //----------------------------------------------------
+        // 4. Fallback to formatted cleaned narration
+        //----------------------------------------------------
+        val cleanedFallback = DescriptionFormatter.formatTitleCase(fallback)
+        if (cleanedFallback.isNotBlank()) return cleanedFallback
 
         if (merchant != null) {
-            return cleanArtifacts(merchant)
+            return DescriptionFormatter.formatTitleCase(merchant)
         }
-
-        //----------------------------------------------------
-        // Otherwise use purpose (generic)
-        //----------------------------------------------------
-
         if (purpose != null) {
-            return cleanArtifacts(purpose)
+            return DescriptionFormatter.formatTitleCase(purpose)
         }
-
-        //----------------------------------------------------
-        // Fallback
-        //----------------------------------------------------
-
-        return cleanArtifacts(fallback)
-    }
-
-    private fun cleanArtifacts(str: String): String {
-        return str
-            .replace(Regex("""\(?\s*(?:for\s+)?card\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\(?\s*(?:for\s+)?ac(?:count)?\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\b[A-Za-z0-9]*[Xx*]{2,}[A-Za-z0-9]*\b"""), "")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-    }
-
-    //----------------------------------------------------
-
-    private fun isGenericPurpose(
-        purpose: String
-    ): Boolean {
-        val text = purpose
-            .lowercase()
-            .trim()
-
-        val genericPhrases = listOf(
-            "upi",
-            "payment",
-            "pay",
-            "transfer",
-            "fund transfer",
-            "pay for intent",
-            "payment from phonepe",
-            "pay to bharatpe",
-            "pay to bharatpe merc",
-            "gpay",
-            "payment on cred",
-            "paid via cred",
-            "monthly autopay",
-            "monthly autopay.",
-            "autopay",
-            "intent"
-        )
-
-        return genericPhrases.any {
-            text.startsWith(it)
-        }
-    }
-
-    //----------------------------------------------------
-
-    private fun looksLikePersonName(
-        merchant: String
-    ): Boolean {
-        val words =
-            merchant.split("\\s+".toRegex())
-
-        if (words.isEmpty())
-            return false
-
-        if (words.size > 3)
-            return false
-
-        return words.all {
-            it.length >= 2 &&
-            it.all(Char::isLetter)
-        }
+        return "Indian Bank Transaction"
     }
 }

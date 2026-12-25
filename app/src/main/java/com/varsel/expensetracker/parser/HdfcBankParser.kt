@@ -681,7 +681,7 @@ override fun canParse(rawText: String): Boolean {
             text = text.substring(0, pinMatch.range.first)
         }
 
-        text = text.replace(Regex("""\s+"""), " ").trim()
+        text = SmartLineJoiner.joinText(text)
         return text.ifBlank { "HDFC Transaction" }
     }
 
@@ -772,7 +772,7 @@ override fun canParse(rawText: String): Boolean {
                 val pUpper = part.uppercase()
                 !pUpper.startsWith("POS") &&
                         !pUpper.matches(Regex("""\d+""")) &&
-                        !pUpper.contains("XXXX") &&
+                        !DescriptionFormatter.isMaskedIdentifier(pUpper) &&
                         pUpper != "IN" &&
                         pUpper != "IND" &&
                         pUpper != "DE" &&
@@ -833,8 +833,7 @@ override fun canParse(rawText: String): Boolean {
             val u = seg.uppercase()
             !noiseTokens.contains(u) &&
                     !u.matches(Regex("""\d+""")) &&
-                    !u.contains("X") &&
-                    !u.contains("*") &&
+                    !DescriptionFormatter.isMaskedIdentifier(u) &&
                     !u.startsWith("ATM") &&
                     !u.startsWith("CHQ") &&
                     !u.startsWith("REF") &&
@@ -896,9 +895,8 @@ override fun canParse(rawText: String): Boolean {
                 continue
             }
 
-            // Skip masked account / card number (e.g. 123456XXXXXX1234, XXXXXX0123, xxxx0123)
-            val isMasked = part.contains("X", ignoreCase = true) || part.contains("*")
-            if (isMasked) {
+            // Skip masked account / card number strictly (preserves names with single 'X' like Netflix, Axis, Express)
+            if (DescriptionFormatter.isMaskedIdentifier(part)) {
                 continue
             }
 
@@ -1005,14 +1003,11 @@ override fun canParse(rawText: String): Boolean {
             reason = null
         }
 
-        // If name is a UPI VPA (e.g. 9307676700@UPI or swiggy@icici), format it cleanly
+        // If name is a UPI VPA (e.g. 9000000001@UPI or merchant@bank), rescue readable label
         if (name != null && name.contains("@")) {
-            val vpaParts = name.split("@")
-            val userPart = vpaParts[0].trim()
-            if (userPart.matches(Regex("""\d{10}"""))) {
-                name = "UPI: $userPart"
-            } else if (userPart.length > 2) {
-                name = formatTitleCase(userPart)
+            val extracted = DescriptionFormatter.extractMerchantFromVpa(name)
+            if (!extracted.isNullOrBlank()) {
+                name = extracted
             }
         }
 
@@ -1021,7 +1016,7 @@ override fun canParse(rawText: String): Boolean {
         var displayDesc = when {
             reason != null -> reason
             name != null -> {
-                if (mode != null && mode != "FT" && !name.startsWith(mode)) {
+                if (mode != null && mode != "FT" && !name.startsWith(mode) && !name.startsWith("UPI: ")) {
                     "$mode: $name"
                 } else {
                     name
@@ -1032,13 +1027,7 @@ override fun canParse(rawText: String): Boolean {
         }
 
         // Guarantee no masked numbers or card ending phrases leak through
-        displayDesc = displayDesc
-            .replace(Regex("""\(?\s*(?:for\s+)?card\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\(?\s*(?:for\s+)?ac(?:count)?\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\b[A-Za-z0-9]*[Xx*]{2,}[A-Za-z0-9]*\b"""), "")
-            .replace(Regex("""\bending\s+\d+\b""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
+        displayDesc = DescriptionFormatter.stripMaskedTokens(displayDesc)
 
         return RemarksInfo(
             displayDescription = displayDesc,
@@ -1051,11 +1040,8 @@ override fun canParse(rawText: String): Boolean {
         var text = rawReason.trim()
         if (text.isBlank()) return null
 
-        // Remove masked card/account patterns and card ending suffixes
-        text = text.replace(Regex("""\b[A-Za-z0-9]*[Xx*]{2,}[A-Za-z0-9]*\b"""), " ")
-        text = text.replace(Regex("""\(?\s*(?:for\s+)?card\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("""\(?\s*(?:for\s+)?ac(?:count)?\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("""\bending\s+\d+\b""", RegexOption.IGNORE_CASE), " ")
+        // Remove masked card/account patterns and card ending suffixes safely
+        text = DescriptionFormatter.stripMaskedTokens(text)
 
         val upper = text.uppercase()
         if (isStatementHeaderOrFooter(upper, accountBranch) ||
@@ -1078,13 +1064,8 @@ override fun canParse(rawText: String): Boolean {
             return null
         }
 
-        // Filter out non-informative generic reason tokens so we fall back to the actual Payee/Merchant name
-        val genericNoiseTokens = setOf(
-            "NA", "NIL", "NONE", "PAYMENT", "TRANSFER", "IMPS", "UPI", "NEFT", "RTGS",
-            "SENT USING UPI", "PAID VIA UPI", "PAY", "BILLPAY", "BILL", "OK", "SUCCESS",
-            "SUCCESSFUL", "COMPLETED", "DR", "CR", "NETBANK", "PERSONAL"
-        )
-        if (genericNoiseTokens.contains(upper)) {
+        // Filter out non-informative generic boilerplate notes so we fall back to the Payee/Merchant name
+        if (DescriptionFormatter.isGenericNote(text)) {
             return null
         }
 
@@ -1115,7 +1096,7 @@ override fun canParse(rawText: String): Boolean {
             return null
         }
 
-        if (genericNoiseTokens.contains(text.uppercase())) {
+        if (DescriptionFormatter.isGenericNote(text)) {
             return null
         }
 
@@ -1130,7 +1111,7 @@ override fun canParse(rawText: String): Boolean {
         val refMatch = Regex("""(?:NEFT|RTGS)[/-]?([A-Z0-9]{10,22})""", RegexOption.IGNORE_CASE).find(text)
         if (refMatch != null) {
             val v = refMatch.groupValues[1]
-            if (!v.contains("X", ignoreCase = true) && !v.contains("*")) return v
+            if (!DescriptionFormatter.isMaskedIdentifier(v)) return v
         }
         val ftMatch = Regex("""\b(?:0000)?(FT(?:IMPS)?[A-Z0-9]{6,16})\b""", RegexOption.IGNORE_CASE).find(text)
         if (ftMatch != null) return ftMatch.groupValues[1]
@@ -1146,35 +1127,19 @@ override fun canParse(rawText: String): Boolean {
             // If all zeroes (e.g. 00000000000000000 for EMI debit or bank credit deposit), cleaned is empty -> dummy ref
             if (cleaned.isBlank()) continue
             // Never classify a masked card or account as a reference number
-            if (cleaned.contains("X", ignoreCase = true) || cleaned.contains("*")) continue
+            if (DescriptionFormatter.isMaskedIdentifier(cleaned)) continue
             return cleaned
         }
         return null
     }
 
     private fun formatTitleCase(str: String): String {
-        var text = str.trim()
-        text = text.replace(Regex("""\(?\s*(?:for\s+)?card\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("""\(?\s*(?:for\s+)?ac(?:count)?\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("""\b[A-Za-z0-9]*[Xx*]{2,}[A-Za-z0-9]*\b"""), " ")
-        text = text.replace(Regex("""\bending\s+\d+\b""", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("""\s+"""), " ").trim()
-
-        val upper = text.uppercase()
+        val cleaned = DescriptionFormatter.stripMaskedTokens(str)
+        val upper = cleaned.uppercase()
         if (upper == "MIN BAL MAINTAIN" || upper == "MIN BAL MAINTENANCE" || upper.contains("MIN BAL")) {
             return "Min Balance Maintenance"
         }
-        val acronyms = setOf("ATM", "POS", "UPI", "NWD", "EMI", "IB", "NEFT", "RTGS", "ACH", "IMPS", "FT", "CHQ", "RRN", "UTR", "VPA", "ATW")
-        return text.split(" ").filter { it.isNotBlank() }.joinToString(" ") { word ->
-            val wUpper = word.uppercase()
-            if (wUpper == "FOR" || wUpper == "TILL" || wUpper == "AND" || wUpper == "TO" || wUpper == "OF") {
-                wUpper.lowercase()
-            } else if (acronyms.contains(wUpper)) {
-                wUpper
-            } else {
-                word.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
-            }
-        }
+        return DescriptionFormatter.formatTitleCase(cleaned)
     }
 }
 

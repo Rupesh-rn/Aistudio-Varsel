@@ -116,4 +116,34 @@ class IciciBankParserTest {
         val isIcici = iciciBankParser.canParse(indianBankText)
         org.junit.Assert.assertFalse(isIcici)
     }
+
+    @Test
+    fun `test parse handles NEFT Salary, Tax Refund with embedded hyphens, and wrapped IMPS notes`() {
+        val statement = """
+            ICICI Bank
+            Statement of Transactions in Saving Account no. 123456789012 in INR for the period January 1, 2026 - January 31, 2026
+            S No. Transaction Date Cheque Number Transaction Remarks Withdrawal Amount (INR) Deposit Amount (INR) Balance (INR)
+            1 02.01.2026 Person One
+            MMT/IMPS/111122223333/For home
+            expens/Person One/DEMO0001001 5000.00 25000.00
+            2 03.01.2026 NEFT trxn
+            NEFT-DEMO000000000001-INCOME TAX
+            REFUND 2025-26 REF001//ATTN//INB-
+            0000000123456789-DEMO0000T 4000.00 29000.00
+            3 04.01.2026 ACME TECHNOLOGY SERVICES INDIA
+            NEFT-DEMO000000000002-ACME
+            TECHNOLOGY SERVICES INDIA-SALARY CR AUG-
+            25-99990000111-DEMO00 50000.00 79000.00
+            4 05.01.2026 Trainer Name
+            MMT/IMPS/444455556666/NA/Trainer Name/DEMO0002002 1000.00 78000.00
+        """.trimIndent()
+
+        val transactions = iciciBankParser.parse(statement)
+        assertEquals(4, transactions.size)
+
+        assertEquals("For Home Expens", transactions[0].description)
+        assertEquals("Tax Refund", transactions[1].description)
+        assertEquals("Salary", transactions[2].description)
+        assertEquals("Trainer Name", transactions[3].description)
+    }
 }

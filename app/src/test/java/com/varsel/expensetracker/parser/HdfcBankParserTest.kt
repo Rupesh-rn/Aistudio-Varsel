@@ -399,4 +399,24 @@ class HdfcBankParserTest {
         assertEquals("Room Rent", tx.description)
         org.junit.Assert.assertFalse(tx.description.contains("Card ending", ignoreCase = true))
     }
+
+    @Test
+    fun testWrappedMaskedImpsAndNamesContainingXPreserved() {
+        val statement = """
+            HDFC BANK LIMITED
+            ACCOUNT STATEMENT
+            Date Narration Chq./Ref.No. Value Dt Withdrawal Amt. Deposit Amt. Closing Balance
+            01/01/26 IMPS-111122223333-DEMO SERVICE-TEST-XXXX 0000111122223333 01/01/26 10,000.00 50,000.00
+            XXXXXXXX0001-DEBT
+            02/01/26 UPI-222233334444-NETFLIX-HDFC-xxxxxx-NA 000000000000000 02/01/26 500.00 49,500.00
+            03/01/26 POS 411111XXXXXX1111 AXIS MART KA IN 000000000000000 03/01/26 1,000.00 48,500.00
+        """.trimIndent()
+
+        val transactions = hdfcBankParser.parse(statement)
+        assertEquals(3, transactions.size)
+
+        assertEquals("Debt", transactions[0].description)
+        assertEquals("UPI: Netflix", transactions[1].description)
+        assertEquals("POS: Axis Mart", transactions[2].description)
+    }
 }

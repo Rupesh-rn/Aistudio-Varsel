@@ -7,57 +7,42 @@ class DescriptionCleaner @Inject constructor() {
     fun clean(description: String): String {
         var text = description
 
-        // Remove IFSC-like bank codes
+        // Remove IFSC-like bank codes (case-insensitive)
         text = text.replace(
-            Regex("\\b[A-Z]{4}0[A-Z0-9]{6}\\b"),
+            Regex("""\b[A-Za-z]{4}0[A-Za-z0-9]{6}\b"""),
             " "
         )
 
-        // Remove masked account/card numbers (case-insensitive, with leading digits)
-        text = text.replace(
-            Regex("\\b[A-Za-z0-9]*[Xx*]{2,}[A-Za-z0-9]*\\b"),
-            " "
-        )
-
-        // Remove card ending / account ending phrases
-        text = text.replace(
-            Regex("""\(?\s*(?:for\s+)?card\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE),
-            " "
-        )
-        text = text.replace(
-            Regex("""\(?\s*(?:for\s+)?ac(?:count)?\s+ending\s+\d+\s*\)?""", RegexOption.IGNORE_CASE),
-            " "
-        )
-        text = text.replace(
-            Regex("""\bending\s+\d+\b""", RegexOption.IGNORE_CASE),
-            " "
-        )
+        // Remove card ending / account ending phrases and masked tokens safely
+        // (preserves real words containing a single 'X' such as Netflix, Axis, Express)
+        text = DescriptionFormatter.stripMaskedTokens(text)
 
         // Remove UPI / IMPS / RRN reference numeric IDs
         text = text.replace(
-            Regex("\\b\\d{8,20}\\b"),
+            Regex("""\b\d{8,20}\b"""),
             " "
         )
 
-        // Remove UPI handles (e.g. user@okhdfcbank, merchant@paytm)
+        // Replace UPI handles with a readable merchant name when possible; otherwise drop
         text = text.replace(
-            Regex("\\b[A-Za-z0-9._-]+@[A-Za-z0-9._-]+\\b", RegexOption.IGNORE_CASE),
-            " "
-        )
-
-        // Remove common Indian banking noise prefixes
-        val noisePrefixes = listOf(
-            "UPI/", "UPI-", "UPI ", "IMPS-", "IMPS/", "NEFT-", "NEFT/", "RTGS-", "RTGS/",
-            "NACH/", "NACH-", "ACH/", "ACH-", "POS ", "POS/", "E-COM/", "BIL/", "IN/",
-            "REV-", "DR-", "CR-", "PAY TO ", "PAID TO ", "TRANSFER TO ", "COLLECT FROM ",
-            "BY TRANSFER-", "TO TRANSFER-"
-        )
-        for (prefix in noisePrefixes) {
-            text = text.replace(Regex("\\b$prefix", RegexOption.IGNORE_CASE), " ")
+            Regex("""\b[A-Za-z0-9._-]+@[A-Za-z0-9._-]+\b""", RegexOption.IGNORE_CASE)
+        ) { match ->
+            DescriptionFormatter.extractMerchantFromVpa(match.value) ?: " "
         }
 
-        // Remove INR
-        text = text.replace("INR", " ", ignoreCase = true)
+        // Remove common Indian banking noise prefixes (escaped safely)
+        val noisePrefixes = listOf(
+            "UPI/", "UPI-", "UPI ", "IMPS-", "IMPS/", "NEFT-", "NEFT/", "RTGS-", "RTGS/",
+            "NACH/", "NACH-", "ACH/", "ACH-", "POS ", "POS/", "E-COM/", "BIL/ONL/", "BIL/",
+            "IN/", "REV-", "DR-", "CR-", "PAY TO ", "PAID TO ", "TRANSFER TO ", "COLLECT FROM ",
+            "BY TRANSFER-", "TO TRANSFER-", "WDL TFR ", "VPS/", "IPS/"
+        )
+        for (prefix in noisePrefixes) {
+            text = text.replace(Regex("""(?i)(?:^|\b)${Regex.escape(prefix)}"""), " ")
+        }
+
+        // Remove standalone INR currency token without corrupting words containing "inr"
+        text = text.replace(Regex("""\bINR\b""", RegexOption.IGNORE_CASE), " ")
 
         // Remove separators
         text = text.replace("/", " ")
@@ -67,7 +52,7 @@ class DescriptionCleaner @Inject constructor() {
 
         // Remove repeated spaces
         text = text.replace(
-            Regex("\\s+"),
+            Regex("""\s+"""),
             " "
         )
 

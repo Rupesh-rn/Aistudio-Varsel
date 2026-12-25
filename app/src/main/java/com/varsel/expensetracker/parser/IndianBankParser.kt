@@ -224,62 +224,73 @@ class IndianBankParser @Inject constructor(
                 amountInterpreter.parse(firstLine)
                     ?: continue
 
-            val allText =
-                block.lines.joinToString(" ")
+            val allText = SmartLineJoiner.join(block.lines)
 
             var rawDescription = allText
+                .replace(dateMatch.value, "")
+                .replaceFirst(Regex("""INR\s*[\d,]+\.\d{2}"""), "")
+                .replaceFirst(Regex("""INR\s*[\d,]+\.\d{2}"""), "")
+                .replaceFirst(Regex("""(?<![.\d])[\d,]+\.\d{2}(?![.\d])"""), "")
+                .replaceFirst(Regex("""(?<![.\d])[\d,]+\.\d{2}(?![.\d])"""), "")
+                .replace(Regex("""(?i)/?\s*BRANCH\s*:.*$"""), "")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
 
-            rawDescription =
-                rawDescription.replace(dateMatch.value, "")
+            // Remove standalone dash column placeholders left after stripping amounts
+            rawDescription = rawDescription
+                .replace(Regex("""\s+-\s*$"""), "")
+                .trim()
 
-            rawDescription =
-                rawDescription.replaceFirst(
-                    Regex("INR\\s*[\\d,]+\\.\\d{2}"),
-                    ""
-                )
+            val tokens = slashTokenizer.tokenize(rawDescription)
+            val normalizedTokens = tokenNormalizer.normalize(tokens)
+            val fields = fieldInterpreter.interpret(normalizedTokens)
 
-            rawDescription =
-                rawDescription.replaceFirst(
-                    Regex("INR\\s*[\\d,]+\\.\\d{2}"),
-                    ""
-                )
+            parserConfidenceEngine.evaluate(fields)
 
-            rawDescription =
-                rawDescription.replaceFirst(
-                    Regex("""(?<![.\d])[\d,]+\.\d{2}(?![.\d])"""),
-                    ""
-                )
+            val isUpiReversal = Regex("""(?i)\bUPI\s*[-/]?\s*RVSL\b""").containsMatchIn(rawDescription)
+            val impsP2aMatch = Regex(
+                """(?i)IMPS\s*/\s*P2A\s*/\s*([A-Za-z0-9]+)/+([^/]*)(?:/+([^/]+))?"""
+            ).find(rawDescription)
 
-            rawDescription =
-                rawDescription.replaceFirst(
-                    Regex("""(?<![.\d])[\d,]+\.\d{2}(?![.\d])"""),
-                    ""
-                )
+            val description: String
+            val referenceNumber: String?
 
-            rawDescription = rawDescription.trim()
+            when {
+                isUpiReversal -> {
+                    description = "UPI Reversal"
+                    referenceNumber = fields.reference
+                        ?: Regex("""\b(\d{10,20})\b""").find(rawDescription)?.groupValues?.get(1)
+                }
 
-            val tokens =
-                slashTokenizer.tokenize(rawDescription)
+                impsP2aMatch != null -> {
+                    val impsRef = impsP2aMatch.groupValues[1].trim().takeIf { it.isNotBlank() }
+                    val middleNote = impsP2aMatch.groupValues.getOrNull(2)?.trim().orEmpty()
+                    val senderName = impsP2aMatch.groupValues.getOrNull(3)?.trim().orEmpty()
+                    description = when {
+                        middleNote.isNotBlank() && !DescriptionFormatter.isGenericNote(middleNote) ->
+                            DescriptionFormatter.formatTitleCase(middleNote)
+                        senderName.isNotBlank() && !DescriptionFormatter.isGenericNote(senderName) ->
+                            DescriptionFormatter.formatTitleCase(senderName)
+                        else -> displayDescriptionBuilder.build(
+                            fields = fields,
+                            fallback = descriptionCleaner.clean(rawDescription)
+                        )
+                    }
+                    referenceNumber = impsRef ?: fields.reference
+                }
 
-            val normalizedTokens =
-                tokenNormalizer.normalize(tokens)
-
-            val fields =
-                fieldInterpreter.interpret(normalizedTokens)
-
-            val confidence =
-                parserConfidenceEngine.evaluate(fields)
-
-            val description =
-                displayDescriptionBuilder.build(
-                    fields = fields,
-                    fallback =
-                        descriptionCleaner.clean(rawDescription)
-                )
+                else -> {
+                    description = displayDescriptionBuilder.build(
+                        fields = fields,
+                        fallback = descriptionCleaner.clean(rawDescription)
+                    )
+                    referenceNumber = fields.reference
+                }
+            }
 
             val isIncome =
                 parsedAmount.type == TransactionType.INCOME ||
-                        parsedAmount.type == TransactionType.CREDIT
+                    parsedAmount.type == TransactionType.CREDIT
 
             val category =
                 categoryRuleEngine.categorize(
@@ -294,7 +305,7 @@ class IndianBankParser @Inject constructor(
                     description = description,
                     category = category.category,
                     dateTimestamp = date.time,
-                    referenceNumber = fields.reference,
+                    referenceNumber = referenceNumber,
                     bankName = "Indian Bank",
                     rawDescription = rawDescription
                 )
@@ -367,7 +378,11 @@ class IndianBankParser @Inject constructor(
                 desc = if (isIncome) "Indian Bank Deposit" else "Indian Bank Withdrawal"
             }
 
-            val cleanedDesc = descriptionCleaner.clean(desc)
+            val cleanedDesc = DescriptionFormatter.formatTitleCase(
+                descriptionCleaner.clean(desc)
+            ).ifBlank {
+                if (isIncome) "Indian Bank Deposit" else "Indian Bank Withdrawal"
+            }
             val category = categoryRuleEngine.categorize(cleanedDesc, isIncome)
 
             transactions.add(
