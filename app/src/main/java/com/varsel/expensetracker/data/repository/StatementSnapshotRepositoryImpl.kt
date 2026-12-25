@@ -12,8 +12,8 @@ class StatementSnapshotRepositoryImpl @Inject constructor(
 
     override suspend fun saveSnapshot(
         snapshot: StatementSnapshotEntity
-    ) {
-        statementSnapshotDao.insertSnapshot(snapshot)
+    ): Long {
+        return statementSnapshotDao.insertSnapshot(snapshot)
     }
 
     override suspend fun getLatestSnapshot(
@@ -35,13 +35,14 @@ class StatementSnapshotRepositoryImpl @Inject constructor(
         statementSnapshotDao.deleteSnapshotById(snapshotId)
     }
 
+    /**
+     * Deletes the snapshot and only the transactions that this import created.
+     *
+     * Transactions that the user entered by hand have no snapshot id, so they
+     * stay in the ledger even when their date falls inside the statement period.
+     */
     override suspend fun deleteSnapshotWithTransactions(snapshot: StatementSnapshotEntity) {
+        statementSnapshotDao.deleteTransactionsForSnapshot(snapshot.id)
         statementSnapshotDao.deleteSnapshotById(snapshot.id)
-        val accId = snapshot.accountId
-        val start = snapshot.statementStartDate
-        val end = snapshot.statementEndDate
-        if (!accId.isNullOrBlank() && start != null && end != null) {
-            statementSnapshotDao.deleteTransactionsForAccountPeriod(accId, start, end)
-        }
     }
 }

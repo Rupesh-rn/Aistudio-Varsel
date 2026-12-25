@@ -13,7 +13,7 @@ interface StatementSnapshotDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSnapshot(
         snapshot: StatementSnapshotEntity
-    )
+    ): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSnapshots(
@@ -66,14 +66,8 @@ interface StatementSnapshotDao {
     @Query(
         """
         DELETE FROM transactions
-        WHERE accountId = :accountId
-        AND dateTimestamp >= :startDate
-        AND dateTimestamp <= :endDate
+        WHERE statementSnapshotId = :snapshotId
         """
     )
-    suspend fun deleteTransactionsForAccountPeriod(
-        accountId: String,
-        startDate: Long,
-        endDate: Long
-    )
+    suspend fun deleteTransactionsForSnapshot(snapshotId: Long)
 }
