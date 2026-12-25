@@ -12,7 +12,8 @@ import com.varsel.expensetracker.domain.model.TransactionRole
         Index(value = ["transferLinkId"]),
         Index(value = ["dateTimestamp"]),
         Index(value = ["referenceNumber"]),
-        Index(value = ["recurringItemId"])
+        Index(value = ["recurringItemId"]),
+        Index(value = ["statementSnapshotId"])
     ]
 )
 data class TransactionEntity(
@@ -93,5 +94,13 @@ data class TransactionEntity(
     /**
      * Optional user-entered personal note for this transaction.
      */
-    val notes: String? = null
+    val notes: String? = null,
+
+    /**
+     * Id of the statement snapshot that imported this transaction.
+     *
+     * Null for transactions that the user entered by hand.
+     * Used to delete only imported rows when a snapshot is deleted.
+     */
+    val statementSnapshotId: Long? = null
 )

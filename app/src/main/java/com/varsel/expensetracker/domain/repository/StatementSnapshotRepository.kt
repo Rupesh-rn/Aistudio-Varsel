@@ -7,7 +7,7 @@ interface StatementSnapshotRepository {
 
     suspend fun saveSnapshot(
         snapshot: StatementSnapshotEntity
-    )
+    ): Long
 
     suspend fun getLatestSnapshot(
         accountId: String

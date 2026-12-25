@@ -21,14 +21,14 @@ class BankDetectorTest {
     private class FakeStatementSnapshotDao(
         private val snapshots: List<StatementSnapshotEntity> = emptyList()
     ) : StatementSnapshotDao {
-        override suspend fun insertSnapshot(snapshot: StatementSnapshotEntity) {}
+        override suspend fun insertSnapshot(snapshot: StatementSnapshotEntity): Long = 0L
         override suspend fun insertSnapshots(snapshots: List<StatementSnapshotEntity>) {}
         override suspend fun getLatestSnapshot(accountId: String): StatementSnapshotEntity? =
             snapshots.firstOrNull { it.accountId == accountId }
         override suspend fun getAllSnapshots(): List<StatementSnapshotEntity> = snapshots
         override fun observeAllSnapshots(): Flow<List<StatementSnapshotEntity>> = flowOf(snapshots)
         override suspend fun deleteSnapshotById(id: Long) {}
-        override suspend fun deleteTransactionsForAccountPeriod(accountId: String, startDate: Long, endDate: Long) {}
+        override suspend fun deleteTransactionsForSnapshot(snapshotId: Long) {}
     }
 
     @Before
