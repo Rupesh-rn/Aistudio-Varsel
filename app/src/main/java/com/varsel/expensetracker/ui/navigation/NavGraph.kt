@@ -48,7 +48,8 @@ import com.varsel.expensetracker.ui.transaction.TransactionScreen
 @Composable
 fun NavGraph(
     navController: NavHostController,
-    innerPadding: PaddingValues
+    innerPadding: PaddingValues,
+    onDashboardLoadingChanged: (Boolean) -> Unit = {}
 ) {
 
     NavHost(
@@ -113,7 +114,8 @@ fun NavGraph(
                 },
                 onNavigateToDataQuality = {
                     navController.navigate("data_quality")
-                }
+                },
+                onLoadingStateChanged = onDashboardLoadingChanged
             )
         }
 

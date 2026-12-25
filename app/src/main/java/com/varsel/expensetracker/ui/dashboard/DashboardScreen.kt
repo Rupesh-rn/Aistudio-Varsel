@@ -62,7 +62,8 @@ fun DashboardScreen(
     onNavigateToLoans: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToRecurring: () -> Unit = {},
-    onNavigateToDataQuality: () -> Unit = {}
+    onNavigateToDataQuality: () -> Unit = {},
+    onLoadingStateChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -73,6 +74,10 @@ fun DashboardScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val dynamicBottomBarPadding = LocalDynamicBottomBarPadding.current
+
+    LaunchedEffect(uiState.isLoading) {
+        onLoadingStateChanged(uiState.isLoading)
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.errorEvents.collectLatest { event ->

@@ -79,16 +79,18 @@ fun FinancialEventsCard(
         }
     }
 
-    val cardBg = if (isDark) Color(0xFF0F172A).copy(alpha = 0.5f) else Color(0xFFFFFFFF)
-    val cardBorder = if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
+    val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+    val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.5f)
+    val tileBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow
+    val tileBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.3f else 0.45f)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = cardBg,
         border = BorderStroke(1.dp, cardBorder),
-        tonalElevation = 1.dp,
-        shadowElevation = if (isDark) 0.dp else 2.dp
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -108,7 +110,7 @@ fun FinancialEventsCard(
                             letterSpacing = 1.2.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "Financial Events",
@@ -116,7 +118,7 @@ fun FinancialEventsCard(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.3).sp
                         ),
-                        color = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -153,11 +155,8 @@ fun FinancialEventsCard(
                 Surface(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isDark) Color(0xFF1E293B).copy(alpha = 0.5f) else Color(0xFFF8FAFC),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDark) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0)
-                    )
+                    color = tileBg,
+                    border = BorderStroke(1.dp, tileBorder)
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -166,7 +165,7 @@ fun FinancialEventsCard(
                         Text(
                             text = "Net Effective Cost",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = formatter.format(totalEffectiveCost),
@@ -191,11 +190,8 @@ fun FinancialEventsCard(
                     Surface(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isDark) Color(0xFF1E293B).copy(alpha = 0.5f) else Color(0xFFF8FAFC),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDark) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0)
-                        )
+                        color = tileBg,
+                        border = BorderStroke(1.dp, tileBorder)
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -204,7 +200,7 @@ fun FinancialEventsCard(
                             Text(
                                 text = "Pending Dues",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = if (hasPending) formatter.format(totalPendingDues) else "All Clear",
@@ -251,11 +247,8 @@ fun FinancialEventsCard(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isDark) Color(0xFF1E293B).copy(alpha = 0.3f) else Color(0xFFF8FAFC),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDark) Color(0xFF334155).copy(alpha = 0.3f) else Color(0xFFE2E8F0)
-                    )
+                    color = tileBg,
+                    border = BorderStroke(1.dp, tileBorder)
                 ) {
                     Text(
                         text = "No Financial Events linked to this period.",
@@ -268,11 +261,8 @@ fun FinancialEventsCard(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isDark) Color(0xFF1E293B).copy(alpha = 0.3f) else Color(0xFFF8FAFC),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDark) Color(0xFF334155).copy(alpha = 0.3f) else Color(0xFFE2E8F0)
-                    )
+                    color = tileBg,
+                    border = BorderStroke(1.dp, tileBorder)
                 ) {
                     Row(
                         modifier = Modifier
@@ -325,24 +315,18 @@ private fun StatusFilterPill(
     val isDark = MaterialTheme.colorScheme.isDark
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.primary
-    } else if (isDark) {
-        Color(0xFF1E293B).copy(alpha = 0.6f)
     } else {
-        Color(0xFFF1F5F9)
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val contentColor = if (selected) {
         MaterialTheme.colorScheme.onPrimary
-    } else if (isDark) {
-        Color(0xFFCBD5E1)
     } else {
-        Color(0xFF475569)
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
     val borderColor = if (selected) {
         MaterialTheme.colorScheme.primary
-    } else if (isDark) {
-        Color(0xFF334155)
     } else {
-        Color(0xFFE2E8F0)
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.4f else 0.55f)
     }
 
     Surface(
@@ -388,7 +372,7 @@ private fun FinancialEventItem(
             formatter.format(abs(event.effectiveCost)) to AppColors.Income
         }
         else -> {
-            formatter.format(0.0) to (if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B))
+            formatter.format(0.0) to MaterialTheme.colorScheme.onSurfaceVariant
         }
     }
 
@@ -399,8 +383,11 @@ private fun FinancialEventItem(
             .clickable(onClick = onClick)
             .testTag("financial_event_card_${event.transactionLinkId}"),
         shape = RoundedCornerShape(16.dp),
-        color = if (isDark) Color(0xFF1E293B).copy(alpha = 0.45f) else Color(0xFFF8FAFC),
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF334155).copy(alpha = 0.4f) else Color(0xFFE2E8F0))
+        color = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.3f else 0.45f)
+        )
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -419,7 +406,7 @@ private fun FinancialEventItem(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.Bold
                         ),
-                        color = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -438,7 +425,7 @@ private fun FinancialEventItem(
                             Text(
                                 text = event.category,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -484,7 +471,7 @@ private fun FinancialEventItem(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = "Open Financial Event",
-                    tint = if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -538,7 +525,7 @@ private fun FinancialEventItem(
                     Text(
                         text = "No transactions this month",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                 }
             }
@@ -548,7 +535,7 @@ private fun FinancialEventItem(
                 Text(
                     text = "Total: ${formatter.format(event.totalEventExpense)} exp · ${formatter.format(event.totalEventReimbursement)} reimb",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

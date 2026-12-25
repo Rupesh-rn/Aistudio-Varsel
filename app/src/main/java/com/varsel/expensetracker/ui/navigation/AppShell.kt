@@ -188,9 +188,9 @@ fun AppShell(
         }
 
         // Classic M3 NavigationBar overlaid with dynamic scroll hide/show.
-        if (showBottomBar && !isFloatingNavBar) {
+        if (!isFloatingNavBar) {
             AnimatedVisibility(
-                visible = isBarVisible,
+                visible = showBottomBar && isBarVisible,
                 enter = slideInVertically(animationSpec = spatialIntSpec) { it } +
                     fadeIn(animationSpec = effectsFloatSpec),
                 exit = slideOutVertically(animationSpec = spatialIntSpec) { it } +
@@ -208,9 +208,9 @@ fun AppShell(
         }
 
         // Floating Expressive Navigation Pill overlaid with dynamic scroll hide/show.
-        if (useFloatingOverlay) {
+        if (isFloatingNavBar) {
             AnimatedVisibility(
-                visible = isBarVisible,
+                visible = showBottomBar && isBarVisible,
                 enter = slideInVertically(animationSpec = spatialIntSpec) { it + it / 2 } +
                     fadeIn(animationSpec = effectsFloatSpec),
                 exit = slideOutVertically(animationSpec = spatialIntSpec) { it + it / 2 } +

@@ -106,29 +106,25 @@ private fun DateGroupCard(
     val isDark = MaterialTheme.colorScheme.isDark
 
     val cardBg = if (isDark) {
-        Color(0xFF1E293B).copy(alpha = 0.45f)
+        MaterialTheme.colorScheme.surfaceContainerLow
     } else {
-        Color(0xFFFFFFFF)
+        MaterialTheme.colorScheme.surface
     }
 
-    val cardBorder = if (isDark) {
-        Color(0xFF334155).copy(alpha = 0.45f)
-    } else {
-        Color(0xFFE2E8F0)
-    }
+    val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (isDark) 0.35f else 0.5f
+    )
 
-    val dividerColor = if (isDark) {
-        Color(0xFF334155).copy(alpha = 0.35f)
-    } else {
-        Color(0xFFF1F5F9)
-    }
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (isDark) 0.25f else 0.4f
+    )
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = cardBg,
         border = BorderStroke(1.dp, cardBorder),
-        shadowElevation = if (isDark) 0.dp else 1.dp
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             transactions.forEachIndexed { index, transaction ->
@@ -156,23 +152,21 @@ private fun TransactionEmptyState(
     val isDark = MaterialTheme.colorScheme.isDark
 
     val cardBg = if (isDark) {
-        Color(0xFF1E293B).copy(alpha = 0.45f)
+        MaterialTheme.colorScheme.surfaceContainerLow
     } else {
-        Color(0xFFFFFFFF)
+        MaterialTheme.colorScheme.surface
     }
 
-    val cardBorder = if (isDark) {
-        Color(0xFF334155).copy(alpha = 0.45f)
-    } else {
-        Color(0xFFE2E8F0)
-    }
+    val cardBorder = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (isDark) 0.35f else 0.5f
+    )
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = cardBg,
         border = BorderStroke(1.dp, cardBorder),
-        shadowElevation = if (isDark) 0.dp else 1.dp
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier

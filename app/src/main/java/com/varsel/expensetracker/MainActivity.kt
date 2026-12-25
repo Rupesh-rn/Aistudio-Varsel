@@ -139,7 +139,9 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                val showBottomBar = currentNavDestinations.any { it.route == currentRoute }
+                var isInitialLoading by remember { mutableStateOf(true) }
+                val showBottomBar = currentNavDestinations.any { it.route == currentRoute } &&
+                    !(currentRoute == AppDestination.Home.route && isInitialLoading)
 
                 val currentDestination = currentNavDestinations.firstOrNull {
                     it.route == currentRoute
@@ -164,7 +166,12 @@ class MainActivity : FragmentActivity() {
                     ) { padding ->
                         NavGraph(
                             navController = navController,
-                            innerPadding = padding
+                            innerPadding = padding,
+                            onDashboardLoadingChanged = { loading ->
+                                if (!loading) {
+                                    isInitialLoading = false
+                                }
+                            }
                         )
                     }
 
