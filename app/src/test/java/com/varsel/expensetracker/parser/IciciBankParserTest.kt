@@ -136,14 +136,18 @@ class IciciBankParserTest {
             25-99990000111-DEMO00 50000.00 79000.00
             4 05.01.2026 Trainer Name
             MMT/IMPS/444455556666/NA/Trainer Name/DEMO0002002 1000.00 78000.00
+            5 06.01.2026 Self
+            BIL/ONL/777788889999/CC Billpay-9999/Self 900.00 77100.00
         """.trimIndent()
 
         val transactions = iciciBankParser.parse(statement)
-        assertEquals(4, transactions.size)
+        assertEquals(5, transactions.size)
 
         assertEquals("For Home Expens", transactions[0].description)
         assertEquals("Tax Refund", transactions[1].description)
-        assertEquals("Salary", transactions[2].description)
+        assertEquals("Acme Technology Services India Salary Cr Aug 25", transactions[2].description)
+        assertEquals(Category.SALARY, transactions[2].category)
         assertEquals("Trainer Name", transactions[3].description)
+        assertEquals("CC Billpay-9999", transactions[4].description)
     }
 }

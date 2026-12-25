@@ -543,10 +543,6 @@ return false
             val bodyUpper = neftBody.uppercase()
 
             when {
-                Regex("""\bSALARY\b""").containsMatchIn(bodyUpper) -> {
-                    subPurpose = "Salary"
-                }
-
                 Regex("""\bREFUND\b""").containsMatchIn(bodyUpper) -> {
                     val isTaxRefund = Regex("""\b(?:TAX|ITR|CBDT|CPC|TDS)\b|\b20\d{2}-\d{2}\b""")
                         .containsMatchIn(bodyUpper)
@@ -559,13 +555,18 @@ return false
                         .map { it.trim() }
                         .filter { seg ->
                             seg.isNotBlank() &&
-                                !seg.matches(Regex("""^[A-Za-z]{4}0[A-Za-z0-9]{4,}$""")) &&
+                                !seg.matches(Regex("""^[A-Za-z]{4}0[A-Za-z0-9]{1,8}$""")) &&
                                 !seg.matches(Regex("""^\d{8,}$""")) &&
                                 !seg.uppercase().startsWith("INB") &&
                                 !DescriptionFormatter.isMaskedIdentifier(seg)
                         }
                     val beneficiary = segments.joinToString(" ").trim().ifBlank { neftBody }
-                    mainPartyName = formatCleanName(beneficiary)
+                    val formatted = formatCleanName(beneficiary)
+                    if (Regex("""\bSALARY\b""").containsMatchIn(bodyUpper) && formatted.isBlank()) {
+                        subPurpose = "Salary"
+                    } else if (formatted.isNotBlank()) {
+                        mainPartyName = formatted
+                    }
                 }
             }
         }

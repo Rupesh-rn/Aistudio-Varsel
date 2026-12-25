@@ -4,6 +4,13 @@ import javax.inject.Inject
 
 class TokenNormalizer @Inject constructor() {
 
+    private val protectedShortWords = setOf(
+        "for", "and", "the", "to", "of", "in", "on", "at", "by", "as",
+        "or", "no", "is", "it", "my", "me", "we", "up", "an", "am", "be",
+        "do", "go", "if", "so", "us", "cr", "dr", "eb", "cc", "ib", "id",
+        "upi", "pay", "fee", "tax", "emi", "gas", "bus", "cab", "tea", "egg"
+    )
+
 fun normalize(
     tokens: List<String>
 ): List<String> {
@@ -82,7 +89,11 @@ private fun repairHyphenArtifacts(
         val left = it.groupValues[1]
         val right = it.groupValues[2]
 
-        left + right
+        if (right.lowercase() in protectedShortWords) {
+            it.value
+        } else {
+            left + right
+        }
     }
 
     //------------------------------------------------
@@ -144,6 +155,7 @@ private fun repairBrokenWords(
         //
         // current >= 4 letters
         // next <= 2 letters
+        // next is not a real short English/banking word
         //
         // samos a
         // restaur ant
@@ -154,7 +166,8 @@ private fun repairBrokenWords(
             current.length >= 4 &&
             next.length <= 2 &&
             current.all(Char::isLetter) &&
-            next.all(Char::isLetter)
+            next.all(Char::isLetter) &&
+            next.lowercase() !in protectedShortWords
 
         if (shouldJoin) {
 

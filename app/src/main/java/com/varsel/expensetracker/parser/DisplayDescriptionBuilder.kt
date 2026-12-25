@@ -21,9 +21,10 @@ class DisplayDescriptionBuilder @Inject constructor() {
         // 1. Prefer a meaningful (non-generic) note / purpose
         //----------------------------------------------------
         if (purpose != null && !DescriptionFormatter.isGenericNote(purpose)) {
-            val cleaned = DescriptionFormatter.formatTitleCase(
+            val stripped = DescriptionFormatter.stripPayToPrefix(
                 purpose.replace(Regex("""\.+$"""), "").trim()
             )
+            val cleaned = DescriptionFormatter.formatTitleCase(stripped)
             if (cleaned.isNotBlank()) return cleaned
         }
 

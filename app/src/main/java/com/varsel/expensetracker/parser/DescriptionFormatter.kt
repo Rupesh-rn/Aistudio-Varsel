@@ -23,7 +23,14 @@ object DescriptionFormatter {
     private val GENERIC_EXACT_NOTES = setOf(
         "na", "n/a", "nil", "none", "ok",
         "upi", "imps", "neft", "rtgs", "ach", "ecs",
-        "pay", "payment", "transfer", "fund transfer", "upi transfer",
+        "pay", "payment", "transfer", "transfer to", "transfer from",
+        "fund transfer", "upi transfer", "imps transfer", "neft transfer",
+        "rtgs transfer", "online transfer", "bank transfer",
+        "upiintent", "upi intent", "upipay", "upi pay",
+        "upiautopay", "upi autopay", "upi auto", "mandate", "upi mandate",
+        "imps transac", "imps transaction", "upi transac", "upi transaction",
+        "neft transac", "neft transaction", "rtgs transac", "rtgs transaction",
+        "transac", "order",
         "billpay", "bill", "personal", "self", "collect", "intent",
         "autopay", "monthly autopay", "verified", "req", "txn",
         "transaction", "success", "successful", "completed",
@@ -40,8 +47,21 @@ object DescriptionFormatter {
         "payment on cred",
         "pay to bharatpe",
         "pay for intent",
-        "monthly autopay"
+        "monthly autopay",
+        "upiintent",
+        "upi intent",
+        "upi autopay",
+        "upi auto",
+        "imps transac",
+        "upi transac",
+        "neft transac",
+        "rtgs transac",
+        "bank transac",
+        "online transac"
     )
+
+    private val payToPrefixRegex = Regex("""^(?:pay|paid|payment)\s+to\s+""", RegexOption.IGNORE_CASE)
+    private val paymentForPrefixRegex = Regex("""^(?:pay|payment)\s+for\s+""", RegexOption.IGNORE_CASE)
 
     private val VPA_NOISE_SUFFIXES = setOf(
         "online", "pay", "rzp", "ind", "india", "upi", "merch", "merchant", "biz"
@@ -69,6 +89,14 @@ object DescriptionFormatter {
     }
 
     /**
+     * Strips leading redundant "Pay to " / "Paid to " / "Payment to " prefixes
+     * so extracted payee names remain concise (e.g. "Pay to Alice" -> "Alice").
+     */
+    fun stripPayToPrefix(text: String): String {
+        return text.trim().replace(payToPrefixRegex, "").trim()
+    }
+
+    /**
      * Returns true when a parsed note/purpose is blank, pure symbols/digits,
      * or matches the tiny offline list of generic banking/UPI boilerplate phrases.
      */
@@ -85,7 +113,29 @@ object DescriptionFormatter {
 
         val lower = cleaned.lowercase(Locale.ENGLISH)
         if (lower in GENERIC_EXACT_NOTES) return true
-        return GENERIC_NOTE_PREFIXES.any { lower.startsWith(it) }
+        if (GENERIC_NOTE_PREFIXES.any { lower.startsWith(it) }) return true
+
+        // Machine-generated "Payment for <id>" / "Payment for UPI Auto" / "Payment for order ..."
+        // while keeping genuine human notes like "Payment for dinner".
+        if (paymentForPrefixRegex.containsMatchIn(lower)) {
+            val remainder = lower.replaceFirst(paymentForPrefixRegex, "").trim()
+            if (remainder.isBlank()) return true
+            if (isGenericNote(remainder)) return true
+            if (remainder.startsWith("order") || remainder.startsWith("txn") || remainder.startsWith("ref")) {
+                return true
+            }
+            if (!remainder.contains(" ") && remainder.any { it.isDigit() } && remainder.length >= 4) {
+                return true
+            }
+        }
+
+        // Reject "Pay to <generic>" while letting real "Pay to <Name>" pass so stripPayToPrefix cleans it.
+        if (payToPrefixRegex.containsMatchIn(lower)) {
+            val remainder = lower.replaceFirst(payToPrefixRegex, "").trim()
+            if (remainder.isBlank() || isGenericNote(remainder)) return true
+        }
+
+        return false
     }
 
     /**
@@ -125,7 +175,8 @@ object DescriptionFormatter {
 
     /**
      * Cleans mask/card-ending artifacts and formats text into consistent Title Case
-     * with lowercase non-leading connectors and uppercase banking acronyms.
+     * with lowercase non-leading connectors and uppercase banking acronyms, while
+     * preserving intentional mixed-case brand words and short alphanumeric codes.
      */
     fun formatTitleCase(raw: String): String {
         var text = raw
@@ -152,6 +203,8 @@ object DescriptionFormatter {
             when {
                 upper in BANKING_ACRONYMS -> upper
                 index > 0 && lower in CONNECTOR_WORDS -> lower
+                word.any { it.isLowerCase() } && word.drop(1).any { it.isUpperCase() } -> word
+                word.length <= 4 && word == upper && word.any { it.isDigit() } && word.any { it.isLetter() } -> word
                 else -> lower.replaceFirstChar { ch ->
                     if (ch.isLowerCase()) ch.titlecase(Locale.ENGLISH) else ch.toString()
                 }

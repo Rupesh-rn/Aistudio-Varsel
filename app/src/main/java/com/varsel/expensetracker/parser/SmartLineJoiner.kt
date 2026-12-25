@@ -66,8 +66,13 @@ object SmartLineJoiner {
             if (prevDigits != null && nextDigits != null) {
                 val startIdx = prevDigits.range.first
                 val precededByDecimal = startIdx > 0 && prev[startIdx - 1] == '.'
+                val precededByLetter = startIdx > 0 && prev[startIdx - 1].isLetter()
                 val combinedLen = prevDigits.value.length + nextDigits.value.length
-                if (!precededByDecimal && prevDigits.value.length >= 4 && combinedLen >= 10) {
+                if (!precededByDecimal && !precededByLetter &&
+                    prevDigits.value.length >= 4 &&
+                    nextDigits.value.length <= 8 &&
+                    combinedLen >= 10
+                ) {
                     return true
                 }
             }
