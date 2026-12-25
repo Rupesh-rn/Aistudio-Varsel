@@ -1,29 +1,40 @@
 package com.varsel.expensetracker.ui.transaction.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.varsel.expensetracker.ui.theme.isDark
 import com.varsel.expensetracker.ui.transaction.TransactionMonth
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 fun MonthSelector(
@@ -32,64 +43,104 @@ fun MonthSelector(
     onMonthSelected: (TransactionMonth) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.isDark
+    val listState = rememberLazyListState()
 
-    Row(
+    LaunchedEffect(selectedMonth, months) {
+        val targetIndex = months.indexOfFirst { it == selectedMonth }
+        if (targetIndex >= 0) {
+            listState.animateScrollToItem(targetIndex)
+        }
+    }
+
+    LazyRow(
+        state = listState,
         modifier = modifier
-            .horizontalScroll(rememberScrollState()),
+            .fillMaxWidth()
+            .testTag("horizontal_month_selector"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        months.forEach { month ->
+        itemsIndexed(
+            items = months,
+            key = { _, month -> month.yearMonth.toString() }
+        ) { _, month ->
             val isSelected = month == selectedMonth
-
+            val cornerRadius by animateDpAsState(
+                targetValue = if (isSelected) 20.dp else 12.dp,
+                animationSpec = spring(),
+                label = "month_chip_corner"
+            )
             val containerColor by animateColorAsState(
                 targetValue = if (isSelected) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    if (isDark) Color(0xFF1E293B).copy(alpha = 0.6f) else Color(0xFFFFFFFF)
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                 },
-                animationSpec = tween(durationMillis = 180),
                 label = "month_chip_container"
             )
-
-            val textColor by animateColorAsState(
+            val contentColor by animateColorAsState(
                 targetValue = if (isSelected) {
                     MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                animationSpec = tween(durationMillis = 180),
-                label = "month_chip_text"
+                label = "month_chip_content"
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    Color.Transparent
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                },
+                label = "month_chip_border"
             )
 
-            val borderColor = if (isSelected) {
-                Color.Transparent
-            } else {
-                if (isDark) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
-            }
+            val shortMonth = month.yearMonth.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            val shortYear = (month.yearMonth.year % 100).toString().padStart(2, '0')
+            val label = "$shortMonth '$shortYear"
 
-            Surface(
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onMonthSelected(month) },
-                shape = RoundedCornerShape(12.dp),
-                color = containerColor,
-                border = BorderStroke(1.dp, borderColor),
-                shadowElevation = if (isSelected && !isDark) 2.dp else 0.dp
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(cornerRadius))
+                    .clickable { onMonthSelected(month) }
+                    .testTag("month_pill_${month.yearMonth}"),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = month.displayName,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 12.sp,
-                        letterSpacing = 0.2.sp
-                    ),
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = textColor,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(cornerRadius),
+                    color = containerColor,
+                    border = BorderStroke(1.dp, borderColor),
+                    tonalElevation = if (isSelected) 2.dp else 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (isSelected) {
+                            Surface(
+                                shape = CircleShape,
+                                color = contentColor,
+                                modifier = Modifier.size(5.dp)
+                            ) {}
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                letterSpacing = 0.1.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = contentColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
     }
 }
-

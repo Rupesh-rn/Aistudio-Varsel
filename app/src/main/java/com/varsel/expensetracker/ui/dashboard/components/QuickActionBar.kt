@@ -15,12 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.varsel.expensetracker.ui.components.rememberClickBounceScale
 
 @Composable
 fun QuickActionBar(
@@ -38,12 +40,16 @@ fun QuickActionBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Primary focal action pill: Import
+        val (importScale, triggerImportBounce) = rememberClickBounceScale(peakScale = 0.85f)
         Surface(
             modifier = Modifier
                 .weight(1.35f)
                 .heightIn(min = 52.dp)
                 .clip(RoundedCornerShape(26.dp))
-                .clickable(onClick = onImportClick)
+                .clickable {
+                    triggerImportBounce()
+                    onImportClick()
+                }
                 .testTag("quick_action_import"),
             shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.primary
@@ -59,7 +65,9 @@ fun QuickActionBar(
                     imageVector = Icons.Outlined.FileUpload,
                     contentDescription = "Import",
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .scale(importScale)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -111,11 +119,15 @@ private fun SecondaryDockAction(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val (iconScale, triggerBounce) = rememberClickBounceScale(peakScale = 0.84f)
     Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                triggerBounce()
+                onClick()
+            }
             .padding(vertical = 4.dp)
             .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -132,7 +144,9 @@ private fun SecondaryDockAction(
                 imageVector = icon,
                 contentDescription = label,
                 tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier
+                    .size(20.dp)
+                    .scale(iconScale)
             )
         }
 

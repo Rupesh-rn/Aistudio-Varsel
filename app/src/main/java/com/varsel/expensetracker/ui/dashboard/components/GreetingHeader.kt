@@ -1,23 +1,32 @@
 package com.varsel.expensetracker.ui.dashboard.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.varsel.expensetracker.ui.theme.isDark
+import com.varsel.expensetracker.ui.components.rememberClickRotation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -28,7 +37,6 @@ fun GreetingHeader(
     onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.isDark
     val currentHour = remember { LocalDateTime.now().hour }
     val greeting = remember(currentHour) {
         when (currentHour) {
@@ -43,6 +51,9 @@ fun GreetingHeader(
         val formatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())
         LocalDate.now().format(formatter)
     }
+
+    val coroutineScope = rememberCoroutineScope()
+    val (gearRotation, triggerGearRotation) = rememberClickRotation(stepDegrees = 90f)
 
     Row(
         modifier = modifier
@@ -71,27 +82,33 @@ fun GreetingHeader(
             )
         }
 
-        // Settings Button with Tactile Border Surface
+        // Settings button with tactile surface and subtle spring gear rotation on click
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            border = androidx.compose.foundation.BorderStroke(
+            border = BorderStroke(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             )
         ) {
             IconButton(
-                onClick = onSettingsClick,
-                modifier = Modifier.size(44.dp)
+                onClick = {
+                    triggerGearRotation()
+                    coroutineScope.launch {
+                        delay(120L)
+                        onSettingsClick()
+                    }
+                }
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "Settings",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(gearRotation)
                 )
             }
         }
     }
 }
-

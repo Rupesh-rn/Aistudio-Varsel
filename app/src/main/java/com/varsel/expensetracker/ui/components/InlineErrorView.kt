@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,10 +86,14 @@ fun InlineErrorView(
         )
 
         if (onRetry != null) {
+            val (retryRotation, triggerRetrySpin) = rememberClickRotation(stepDegrees = 360f)
             Spacer(modifier = Modifier.height(20.dp))
 
             Button(
-                onClick = onRetry,
+                onClick = {
+                    triggerRetrySpin()
+                    onRetry()
+                },
                 modifier = Modifier.testTag("inline_error_retry_button"),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -98,7 +103,9 @@ fun InlineErrorView(
                 Icon(
                     imageVector = Icons.Outlined.Refresh,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(retryRotation)
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(text = actionText)

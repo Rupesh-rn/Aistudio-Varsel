@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.varsel.expensetracker.ui.components.rememberClickBounceScale
 import com.varsel.expensetracker.ui.model.BalanceSummaryUiModel
 import com.varsel.expensetracker.ui.theme.ExpenseRed
 import com.varsel.expensetracker.ui.theme.IncomeGreen
@@ -85,8 +87,12 @@ fun BalanceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                val (eyeScale, triggerEyeBounce) = rememberClickBounceScale(peakScale = 0.8f)
                 IconButton(
-                    onClick = onToggleVisibility,
+                    onClick = {
+                        triggerEyeBounce()
+                        onToggleVisibility()
+                    },
                     modifier = Modifier.testTag("balance_visibility_toggle")
                 ) {
                     Box(
@@ -100,7 +106,9 @@ fun BalanceCard(
                             imageVector = if (isBalanceHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                             contentDescription = if (isBalanceHidden) "Show balance" else "Hide balance",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier
+                                .size(16.dp)
+                                .scale(eyeScale)
                         )
                     }
                 }

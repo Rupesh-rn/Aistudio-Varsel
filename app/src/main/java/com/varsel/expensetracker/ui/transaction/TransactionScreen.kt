@@ -72,11 +72,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.draw.scale
 import com.varsel.expensetracker.ui.components.AppErrorBanner
+import com.varsel.expensetracker.ui.components.rememberClickBounceScale
 import com.varsel.expensetracker.ui.navigation.LocalDynamicBottomBarPadding
 import com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding
 import com.varsel.expensetracker.ui.transaction.components.AddTransactionBottomSheet
 import com.varsel.expensetracker.ui.transaction.components.ManualEntryMode
+import com.varsel.expensetracker.ui.transaction.components.MonthSelector
 import com.varsel.expensetracker.ui.transaction.components.MonthlySummaryCard
 import com.varsel.expensetracker.ui.transaction.components.TransactionFilterBar
 import com.varsel.expensetracker.ui.transaction.components.TransactionHeader
@@ -106,6 +109,7 @@ fun TransactionScreen(
     var showSearchSheet by remember { mutableStateOf(false) }
     var showMonthSheet by remember { mutableStateOf(false) }
     var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    val (monthChipScale, triggerMonthChipBounce) = rememberClickBounceScale(peakScale = 0.92f)
 
     BackHandler(enabled = fabMenuExpanded) {
         fabMenuExpanded = false
@@ -217,7 +221,7 @@ fun TransactionScreen(
                             }
                         }
 
-                        // Subtle read-only active-month pill (tap jumps straight to bottom month sheet for convenience)
+                        // Quick month pill opens compact calendar grid picker
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -226,8 +230,12 @@ fun TransactionScreen(
                                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                             ),
                             modifier = Modifier
+                                .scale(monthChipScale)
                                 .clip(CircleShape)
-                                .clickable { showMonthSheet = true }
+                                .clickable {
+                                    triggerMonthChipBounce()
+                                    showMonthSheet = true
+                                }
                                 .testTag("transaction_month_chip")
                         ) {
                             Row(
@@ -276,7 +284,23 @@ fun TransactionScreen(
                     }
                 }
 
-                // 1. Hero Financial Summary Card (front and center without top search/month clutter)
+                // 1. Improved Horizontal Scroll Month Strip for quick glance across statement months
+                if (uiState.availableMonths.isNotEmpty()) {
+                    item(key = "horizontal_month_selector") {
+                        MonthSelector(
+                            months = uiState.availableMonths,
+                            selectedMonth = uiState.selectedMonth,
+                            onMonthSelected = { month ->
+                                viewModel.updateSelectedMonth(month)
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem(0)
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // 2. Hero Financial Summary Card
                 item(key = "monthly_summary_card") {
                     MonthlySummaryCard(
                         monthTitle = uiState.selectedMonth?.displayName ?: "",
@@ -435,6 +459,14 @@ fun TransactionScreen(
                     ToggleFloatingActionButton(
                         checked = fabMenuExpanded,
                         onCheckedChange = { fabMenuExpanded = it },
+                        containerSize = ToggleFloatingActionButtonDefaults.containerSize(
+                            initialSize = 48.dp,
+                            finalSize = 48.dp
+                        ),
+                        containerCornerRadius = ToggleFloatingActionButtonDefaults.containerCornerRadius(
+                            initialSize = 14.dp,
+                            finalSize = 24.dp
+                        ),
                         containerColor = ToggleFloatingActionButtonDefaults.containerColor(
                             initialColor = MaterialTheme.colorScheme.primaryContainer,
                             finalColor = MaterialTheme.colorScheme.primary
@@ -455,7 +487,9 @@ fun TransactionScreen(
                             imageVector = Icons.Default.Add,
                             contentDescription = if (fabMenuExpanded) "Close actions menu" else "Open actions menu",
                             tint = iconTint,
-                            modifier = Modifier.rotate(rotation)
+                            modifier = Modifier
+                                .size(22.dp)
+                                .rotate(rotation)
                         )
                     }
                 },

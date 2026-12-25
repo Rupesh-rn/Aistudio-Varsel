@@ -14,10 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.domain.model.budget.MonthlyAffordabilitySummary
 import com.varsel.expensetracker.ui.budget.BudgetCalculator
+import com.varsel.expensetracker.ui.components.ReactiveWavyProgressBar
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MonthlyAffordabilityCard(
     summary: MonthlyAffordabilitySummary,
@@ -129,8 +127,8 @@ fun MonthlyAffordabilityCard(
                 }
             }
 
-            LinearWavyProgressIndicator(
-                progress = { summary.coverageRatio },
+            ReactiveWavyProgressBar(
+                progress = summary.coverageRatio,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(10.dp),
@@ -151,7 +149,7 @@ fun MonthlyAffordabilityCard(
                 )
                 AffordabilityBreakdownRow(
                     label = "Remaining monthly budget",
-                    amount = -summary.remainingMonthlyBudget
+                    amount = summary.remainingMonthlyBudget
                 )
                 if (summary.unpaidEmisDue > 0.0) {
                     AffordabilityBreakdownRow(

@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.varsel.expensetracker.ui.components.rememberSelectionPopScale
 
 @Composable
 fun BottomNavigationBar(
@@ -105,11 +107,14 @@ fun BottomNavigationBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
+                            val iconScale = rememberSelectionPopScale(isActive = isSelected)
                             Icon(
                                 imageVector = destination.icon,
                                 contentDescription = destination.title,
                                 tint = contentColor,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .scale(iconScale)
                             )
                             if (showLabels) {
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -131,13 +136,16 @@ fun BottomNavigationBar(
     } else {
         NavigationBar(modifier = modifier) {
             destinations.forEach { destination ->
+                val isSelected = currentDestination.route == destination.route
                 NavigationBarItem(
-                    selected = currentDestination.route == destination.route,
+                    selected = isSelected,
                     onClick = { onDestinationSelected(destination) },
                     icon = {
+                        val iconScale = rememberSelectionPopScale(isActive = isSelected)
                         Icon(
                             imageVector = destination.icon,
-                            contentDescription = destination.title
+                            contentDescription = destination.title,
+                            modifier = Modifier.scale(iconScale)
                         )
                     },
                     label = if (showLabels) {

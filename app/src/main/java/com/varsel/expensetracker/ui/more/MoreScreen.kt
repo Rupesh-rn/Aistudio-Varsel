@@ -37,9 +37,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -49,9 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.varsel.expensetracker.ui.components.rememberClickRotation
 import com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding
 import com.varsel.expensetracker.ui.settings.general.GeneralSettingsViewModel
 import com.varsel.expensetracker.ui.theme.isDark
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class MoreToolItem(
     val route: String,
@@ -276,6 +281,9 @@ fun MoreScreen(
                 border = BorderStroke(1.dp, cardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                val coroutineScope = rememberCoroutineScope()
+                val (tuneRotation, triggerTuneRotation) = rememberClickRotation(stepDegrees = 180f)
+                val (gearRotation, triggerGearRotation) = rememberClickRotation(stepDegrees = 90f)
                 Column(modifier = Modifier.fillMaxWidth()) {
                     GroupedActionRow(
                         title = "Customize Home & Tabs",
@@ -283,8 +291,15 @@ fun MoreScreen(
                         icon = Icons.Outlined.Tune,
                         iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconRotation = tuneRotation,
                         testTag = "more_customize_workspace",
-                        onClick = onGeneralSettingsClick
+                        onClick = {
+                            triggerTuneRotation()
+                            coroutineScope.launch {
+                                delay(110L)
+                                onGeneralSettingsClick()
+                            }
+                        }
                     )
 
                     HorizontalDivider(
@@ -299,8 +314,15 @@ fun MoreScreen(
                         icon = Icons.Outlined.Settings,
                         iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconRotation = gearRotation,
                         testTag = "more_settings_row",
-                        onClick = onSettingsClick
+                        onClick = {
+                            triggerGearRotation()
+                            coroutineScope.launch {
+                                delay(120L)
+                                onSettingsClick()
+                            }
+                        }
                     )
                 }
             }
@@ -404,6 +426,7 @@ private fun GroupedActionRow(
     icon: ImageVector,
     iconContainerColor: Color,
     iconTint: Color,
+    iconRotation: Float = 0f,
     trailingBadge: String? = null,
     testTag: String,
     onClick: () -> Unit
@@ -427,7 +450,9 @@ private fun GroupedActionRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier
+                        .size(21.dp)
+                        .rotate(iconRotation)
                 )
             }
         }

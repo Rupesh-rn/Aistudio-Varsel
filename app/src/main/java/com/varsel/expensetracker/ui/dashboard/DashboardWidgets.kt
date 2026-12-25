@@ -1,5 +1,11 @@
 package com.varsel.expensetracker.ui.dashboard
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +34,10 @@ import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.theme.isDark
 import com.varsel.expensetracker.ui.budget.model.BudgetUiModel
 import com.varsel.expensetracker.ui.components.BankLogoBadge
+import com.varsel.expensetracker.ui.components.ReactiveWavyProgressBar
+import com.varsel.expensetracker.ui.components.rememberClickRotation
 import com.varsel.expensetracker.ui.model.AccountBalanceUiModel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private fun formatMoney(amount: Double): String {
@@ -44,6 +54,7 @@ fun DashboardBudgetsWidget(
 ) {
     val isDark = MaterialTheme.colorScheme.isDark
     var showSelectionDialog by remember { mutableStateOf(false) }
+    val (tuneRotation, triggerTuneRotation) = rememberClickRotation(stepDegrees = 180f)
 
     if (showSelectionDialog) {
         HomeWidgetItemsSelectionDialog(
@@ -125,13 +136,18 @@ fun DashboardBudgetsWidget(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (allBudgets.size > 1) {
                         IconButton(
-                            onClick = { showSelectionDialog = true }
+                            onClick = {
+                                triggerTuneRotation()
+                                showSelectionDialog = true
+                            }
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Tune,
                                 contentDescription = "Select budgets to display",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(tuneRotation)
                             )
                         }
                     }
@@ -233,9 +249,8 @@ fun DashboardBudgetsWidget(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                            LinearWavyProgressIndicator(
-                                progress = { spentRatio },
+                            ReactiveWavyProgressBar(
+                                progress = spentRatio,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(10.dp),
@@ -278,6 +293,24 @@ fun DashboardAccountsWidget(
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.isDark
+    val carouselState = rememberCarouselState { snapshots.size }
+    val coroutineScope = rememberCoroutineScope()
+
+    val otherAccountsWithIndex by remember(snapshots, carouselState) {
+        derivedStateOf {
+            if (snapshots.size <= 1) {
+                emptyList()
+            } else {
+                val activeIndex = carouselState.currentItem.coerceIn(0, snapshots.lastIndex)
+                buildList {
+                    for (offset in 1 until snapshots.size) {
+                        val idx = (activeIndex + offset) % snapshots.size
+                        add(idx to snapshots[idx])
+                    }
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -285,7 +318,7 @@ fun DashboardAccountsWidget(
             .testTag("dashboard_accounts_widget"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Section Header - Clean Fintech styling
+        // Section Header with dynamic upcoming/other bank icons stack on the right
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -328,6 +361,95 @@ fun DashboardAccountsWidget(
                     }
                 }
             }
+
+            // Dynamic preview icons for the other (non-active) bank accounts
+            if (otherAccountsWithIndex.isNotEmpty()) {
+                val maxVisibleIcons = 2
+                val visibleOthers = otherAccountsWithIndex.take(maxVisibleIcons)
+                val overflowCount = (otherAccountsWithIndex.size - maxVisibleIcons).coerceAtLeast(0)
+                val nextAccountIdx = otherAccountsWithIndex.first().first
+
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable {
+                            coroutineScope.launch {
+                                carouselState.animateScrollToItem(nextAccountIdx)
+                            }
+                        }
+                        .testTag("accounts_other_bank_icons"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.3f else 0.45f)
+                        )
+                    ) {
+                        AnimatedContent(
+                            targetState = visibleOthers.map { it.first } to overflowCount,
+                            transitionSpec = {
+                                (fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
+                                    (fadeOut() + scaleOut(targetScale = 0.85f))
+                            },
+                            label = "other_bank_icons_preview",
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        ) { (indices, extra) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy((-6).dp)
+                            ) {
+                                indices.forEach { targetIdx ->
+                                    val account = snapshots.getOrNull(targetIdx) ?: return@forEach
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            BankLogoBadge(
+                                                bankName = account.bankName,
+                                                size = 22.dp,
+                                                modifier = Modifier.clip(CircleShape)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (extra > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        modifier = Modifier
+                                            .height(26.dp)
+                                            .testTag("accounts_other_bank_overflow")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 7.dp)
+                                        ) {
+                                            Text(
+                                                text = "+$extra",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (snapshots.isEmpty()) {
@@ -364,8 +486,6 @@ fun DashboardAccountsWidget(
                 modifier = Modifier.fillMaxWidth()
             )
         } else {
-            val carouselState = rememberCarouselState { snapshots.size }
-
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -525,6 +645,7 @@ fun DashboardGoalsWidget(
 ) {
     val isDark = MaterialTheme.colorScheme.isDark
     var showSelectionDialog by remember { mutableStateOf(false) }
+    val (tuneRotation, triggerTuneRotation) = rememberClickRotation(stepDegrees = 180f)
 
     if (showSelectionDialog) {
         HomeWidgetItemsSelectionDialog(
@@ -605,13 +726,18 @@ fun DashboardGoalsWidget(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (allGoals.size > 1) {
                         IconButton(
-                            onClick = { showSelectionDialog = true }
+                            onClick = {
+                                triggerTuneRotation()
+                                showSelectionDialog = true
+                            }
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Tune,
                                 contentDescription = "Select goals to display",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(tuneRotation)
                             )
                         }
                     }
@@ -695,9 +821,8 @@ fun DashboardGoalsWidget(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                            LinearWavyProgressIndicator(
-                                progress = { ratio },
+                            ReactiveWavyProgressBar(
+                                progress = ratio,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(10.dp),
