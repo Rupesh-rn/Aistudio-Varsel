@@ -88,7 +88,14 @@ data class Transaction(
     /**
      * Optional user-entered personal note for this transaction.
      */
-    val notes: String? = null
+    val notes: String? = null,
+
+    /**
+     * Id of the statement snapshot that imported this transaction.
+     *
+     * Null for transactions that the user entered by hand.
+     */
+    val statementSnapshotId: Long? = null
 ) {
     val isImported: Boolean
         get() = !transactionFingerprint.isNullOrBlank() || !rawDescription.isNullOrBlank()

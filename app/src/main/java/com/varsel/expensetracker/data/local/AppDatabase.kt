@@ -76,7 +76,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
 
         const val DATABASE_NAME = "encrypted_expense_tracker.db"
-        const val DATABASE_VERSION = 26
+        const val DATABASE_VERSION = 27
 
         private fun addColumnIfMissing(
             database: SupportSQLiteDatabase,
@@ -713,6 +713,18 @@ val MIGRATION_8_9 =
                 }
             }
 
+        val MIGRATION_26_27 =
+            object : Migration(26, 27) {
+                override fun migrate(
+                    database: SupportSQLiteDatabase
+                ) {
+                    addColumnIfMissing(database, "transactions", "statementSnapshotId", "INTEGER")
+                    database.execSQL(
+                        "CREATE INDEX IF NOT EXISTS index_transactions_statementSnapshotId ON transactions(statementSnapshotId)"
+                    )
+                }
+            }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -738,7 +750,8 @@ val MIGRATION_8_9 =
             MIGRATION_22_23,
             MIGRATION_23_24,
             MIGRATION_24_25,
-            MIGRATION_25_26
+            MIGRATION_25_26,
+            MIGRATION_26_27
         )
     }
     class SeedCallback(

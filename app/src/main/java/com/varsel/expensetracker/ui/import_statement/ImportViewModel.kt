@@ -540,7 +540,7 @@ class ImportViewModel @Inject constructor(
 
     private suspend fun saveStatementSnapshot(
         result: StatementImportResult
-    ) {
+    ): Long {
         val summary =
             result.summary
 
@@ -573,7 +573,7 @@ class ImportViewModel @Inject constructor(
                     System.currentTimeMillis()
             )
 
-        statementSnapshotRepository
+        return statementSnapshotRepository
             .saveSnapshot(snapshot)
     }
 
@@ -603,13 +603,14 @@ class ImportViewModel @Inject constructor(
                 }
 
                 // 1. Commit the statement snapshot now that user has confirmed
-                pendingStatementResult?.let { snapshotResult ->
+                val snapshotId = pendingStatementResult?.let { snapshotResult ->
                     saveStatementSnapshot(snapshotResult)
                 }
 
                 // 2. Perform atomic batch insert of selected transactions and capture generated IDs
+                // Tag each row with the snapshot id, so a later delete removes only this import.
                 val insertedIds = transactionRepository.insertTransactionsReturningIds(
-                    selectedTransactions.map { it.transaction }
+                    selectedTransactions.map { it.transaction.copy(statementSnapshotId = snapshotId) }
                 )
 
                 // 2b. Auto-link / create confirmed loan EMI payments for imported statement debits
