@@ -48,7 +48,7 @@ app/src/main/java/com/varsel/expensetracker/
 
 ## Contributing
 
-Found a bug or want a new bank supported? Open an issue: https://github.com/jeobida/varsel/issues
+Found a bug or want a new bank supported? Open an issue: https://github.com/Rupesh-rn/Aistudio-Varsel//issues
 
 ## Disclaimer
 
