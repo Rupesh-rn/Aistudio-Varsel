@@ -455,6 +455,7 @@ fun CategoryScreen(
         ApplyRulesConfirmDialog(
             preview = preview,
             onToggleUncategorizedOnly = viewModel::setApplyUncategorizedOnly,
+            onToggleUpdateDescriptions = viewModel::setApplyUpdateDescriptions,
             onConfirm = viewModel::confirmApplyRules,
             onDismiss = viewModel::dismissApplyDialog
         )
@@ -955,12 +956,14 @@ private fun CustomRulesListView(
 private fun ApplyRulesConfirmDialog(
     preview: RuleApplyPreviewState,
     onToggleUncategorizedOnly: (Boolean) -> Unit,
+    onToggleUpdateDescriptions: (Boolean) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val activeCount = preview.activeUpdates.size
-    val totalCount = preview.allUpdates.size
-    val uncategorizedCount = preview.uncategorizedUpdates.size
+    val totalCount = preview.currentAllUpdates.size
+    val uncategorizedCount = preview.currentUncategorizedUpdates.size
+    val hasAnyUpdates = preview.hasAnyUpdates
     val targetLabel = if (preview.isAllRules) {
         "Apply All Smart Rules"
     } else {
@@ -983,7 +986,7 @@ private fun ApplyRulesConfirmDialog(
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
-            } else if (totalCount == 0) {
+            } else if (!hasAnyUpdates) {
                 Text(
                     text = "All matching transactions are already up to date.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -995,14 +998,23 @@ private fun ApplyRulesConfirmDialog(
                         "Update $activeCount existing transaction${if (activeCount == 1) "" else "s"} with matching Smart Rules?"
                     } else {
                         val rule = preview.targetRule
-                        "Update $activeCount existing transaction${if (activeCount == 1) "" else "s"} to ${rule?.categoryName.orEmpty()} · ${rule?.displayDescription.orEmpty()}?"
+                        val targetDetail = if (preview.updateDescriptions) {
+                            "${rule?.categoryName.orEmpty()} · ${rule?.displayDescription.orEmpty()}"
+                        } else {
+                            rule?.categoryName.orEmpty()
+                        }
+                        "Update $activeCount existing transaction${if (activeCount == 1) "" else "s"} to $targetDetail?"
                     }
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        text = "Only descriptions and categories are updated. Amounts, dates, notes, roles, and links stay untouched.",
+                        text = if (preview.updateDescriptions) {
+                            "Descriptions and categories are updated. Amounts, dates, notes, roles, and links stay untouched."
+                        } else {
+                            "Only categories are updated. Descriptions, amounts, dates, notes, roles, and links stay untouched."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1029,11 +1041,35 @@ private fun ApplyRulesConfirmDialog(
                             )
                         }
                     }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("apply_rules_rename_toggle")
+                            .clickable { onToggleUpdateDescriptions(!preview.updateDescriptions) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = preview.updateDescriptions,
+                            onCheckedChange = onToggleUpdateDescriptions
+                        )
+                        Column {
+                            Text(
+                                text = "Also rename descriptions",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "Off by default to keep original descriptions intact",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         },
         confirmButton = {
-            if (!preview.isScanning && totalCount > 0) {
+            if (!preview.isScanning && hasAnyUpdates) {
                 Button(
                     onClick = onConfirm,
                     enabled = activeCount > 0 && !preview.isApplying,
@@ -1056,7 +1092,7 @@ private fun ApplyRulesConfirmDialog(
             }
         },
         dismissButton = {
-            if (!preview.isScanning && totalCount > 0) {
+            if (!preview.isScanning && hasAnyUpdates) {
                 TextButton(onClick = onDismiss, enabled = !preview.isApplying) {
                     Text("Cancel")
                 }

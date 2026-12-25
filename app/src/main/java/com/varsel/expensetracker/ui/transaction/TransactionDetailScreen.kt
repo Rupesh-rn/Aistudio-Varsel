@@ -786,13 +786,20 @@ fun TransactionDetailScreen(
                                     }
 
                                     if (state.similarTransactionsCount > 0) {
+                                        val isDescriptionEdited =
+                                            state.editableDescription.trim() != state.transaction.description.trim() &&
+                                                state.editableDescription.isNotBlank()
                                         Text(
-                                            text = "Will update category to \"${state.selectedCategory}\" for ${state.similarTransactionsCount} past transactions.",
+                                            text = if (isDescriptionEdited && state.updateDescriptionForSimilar) {
+                                                "Will update category to \"${state.selectedCategory}\" and description for ${state.similarTransactionsCount} past transactions."
+                                            } else {
+                                                "Will update category to \"${state.selectedCategory}\" only for ${state.similarTransactionsCount} past transactions. Existing descriptions stay unchanged."
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
 
-                                        if (state.editableDescription != state.transaction.description && state.editableDescription.isNotBlank()) {
+                                        if (isDescriptionEdited) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier
@@ -807,7 +814,7 @@ fun TransactionDetailScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
-                                                    text = "Also update description to \"${state.editableDescription}\"",
+                                                    text = "Also update description to \"${state.editableDescription.trim()}\"",
                                                     style = MaterialTheme.typography.bodySmall
                                                 )
                                             }

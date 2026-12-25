@@ -42,11 +42,23 @@ data class RuleApplyPreviewState(
     val isScanning: Boolean = false,
     val isApplying: Boolean = false,
     val uncategorizedOnly: Boolean = true,
+    val updateDescriptions: Boolean = false,
     val allUpdates: List<TransactionEntity> = emptyList(),
-    val uncategorizedUpdates: List<TransactionEntity> = emptyList()
+    val uncategorizedUpdates: List<TransactionEntity> = emptyList(),
+    val allUpdatesWithRename: List<TransactionEntity> = emptyList(),
+    val uncategorizedUpdatesWithRename: List<TransactionEntity> = emptyList()
 ) {
+    val currentAllUpdates: List<TransactionEntity>
+        get() = if (updateDescriptions) allUpdatesWithRename else allUpdates
+
+    val currentUncategorizedUpdates: List<TransactionEntity>
+        get() = if (updateDescriptions) uncategorizedUpdatesWithRename else uncategorizedUpdates
+
     val activeUpdates: List<TransactionEntity>
-        get() = if (uncategorizedOnly) uncategorizedUpdates else allUpdates
+        get() = if (uncategorizedOnly) currentUncategorizedUpdates else currentAllUpdates
+
+    val hasAnyUpdates: Boolean
+        get() = allUpdates.isNotEmpty() || allUpdatesWithRename.isNotEmpty()
 }
 
 data class CategoryUiState(
@@ -267,16 +279,29 @@ class CategoryViewModel @Inject constructor(
             targetRule = rule,
             isAllRules = false,
             isScanning = true,
-            uncategorizedOnly = true
+            uncategorizedOnly = true,
+            updateDescriptions = false
         )
         viewModelScope.launch(Dispatchers.IO) {
             val transactions = transactionDao.getAllTransactionsList()
-            val plan = RuleApplicationMatcher.buildUpdatePlan(transactions, listOf(rule))
+            val categoryOnlyPlan = RuleApplicationMatcher.buildUpdatePlan(
+                transactions = transactions,
+                rules = listOf(rule),
+                updateDescriptions = false
+            )
+            val renamePlan = RuleApplicationMatcher.buildUpdatePlan(
+                transactions = transactions,
+                rules = listOf(rule),
+                updateDescriptions = true
+            )
             _applyPreview.value = _applyPreview.value?.copy(
                 isScanning = false,
-                allUpdates = plan.allUpdates,
-                uncategorizedUpdates = plan.uncategorizedOnlyUpdates,
-                uncategorizedOnly = plan.uncategorizedOnlyUpdates.isNotEmpty() || plan.allUpdates.isEmpty()
+                allUpdates = categoryOnlyPlan.allUpdates,
+                uncategorizedUpdates = categoryOnlyPlan.uncategorizedOnlyUpdates,
+                allUpdatesWithRename = renamePlan.allUpdates,
+                uncategorizedUpdatesWithRename = renamePlan.uncategorizedOnlyUpdates,
+                uncategorizedOnly = categoryOnlyPlan.uncategorizedOnlyUpdates.isNotEmpty() ||
+                    categoryOnlyPlan.allUpdates.isEmpty()
             )
         }
     }
@@ -286,23 +311,40 @@ class CategoryViewModel @Inject constructor(
             targetRule = null,
             isAllRules = true,
             isScanning = true,
-            uncategorizedOnly = true
+            uncategorizedOnly = true,
+            updateDescriptions = false
         )
         viewModelScope.launch(Dispatchers.IO) {
             val rules = customRuleDao.getAllRulesList()
             val transactions = transactionDao.getAllTransactionsList()
-            val plan = RuleApplicationMatcher.buildUpdatePlan(transactions, rules)
+            val categoryOnlyPlan = RuleApplicationMatcher.buildUpdatePlan(
+                transactions = transactions,
+                rules = rules,
+                updateDescriptions = false
+            )
+            val renamePlan = RuleApplicationMatcher.buildUpdatePlan(
+                transactions = transactions,
+                rules = rules,
+                updateDescriptions = true
+            )
             _applyPreview.value = _applyPreview.value?.copy(
                 isScanning = false,
-                allUpdates = plan.allUpdates,
-                uncategorizedUpdates = plan.uncategorizedOnlyUpdates,
-                uncategorizedOnly = plan.uncategorizedOnlyUpdates.isNotEmpty() || plan.allUpdates.isEmpty()
+                allUpdates = categoryOnlyPlan.allUpdates,
+                uncategorizedUpdates = categoryOnlyPlan.uncategorizedOnlyUpdates,
+                allUpdatesWithRename = renamePlan.allUpdates,
+                uncategorizedUpdatesWithRename = renamePlan.uncategorizedOnlyUpdates,
+                uncategorizedOnly = categoryOnlyPlan.uncategorizedOnlyUpdates.isNotEmpty() ||
+                    categoryOnlyPlan.allUpdates.isEmpty()
             )
         }
     }
 
     fun setApplyUncategorizedOnly(only: Boolean) {
         _applyPreview.value = _applyPreview.value?.copy(uncategorizedOnly = only)
+    }
+
+    fun setApplyUpdateDescriptions(updateDescriptions: Boolean) {
+        _applyPreview.value = _applyPreview.value?.copy(updateDescriptions = updateDescriptions)
     }
 
     fun dismissApplyDialog() {

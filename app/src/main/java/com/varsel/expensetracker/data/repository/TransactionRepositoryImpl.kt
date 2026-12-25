@@ -518,38 +518,17 @@ class TransactionRepositoryImpl @Inject constructor(
         isIncome: Boolean,
         sinceTimestamp: Long
     ): List<Transaction> {
-        val cleanPattern = pattern.trim().lowercase()
-        val normalizedPattern = descriptionNormalizer.normalize(pattern).trim()
-
-        val noiseWords = setOf("upi", "pos", "inb", "neft", "rtgs", "ach", "trf", "dr", "cr", "xx", "xxx", "the", "and", "for", "to")
-        val patternTokens = normalizedPattern.split(Regex("\\s+"))
-            .map { it.trim() }
-            .filter { it.length >= 3 && !noiseWords.contains(it) }
-
         val candidates = transactionDao.getTransactionsSince(excludeId, sinceTimestamp)
 
         return candidates.filter { entity ->
             val entityIsIncome = entity.type.equals("INCOME", ignoreCase = true) || entity.type.equals("CREDIT", ignoreCase = true)
             if (entityIsIncome != isIncome) return@filter false
 
-            val entityDesc = entity.description.trim().lowercase()
-            val entityNorm = descriptionNormalizer.normalize(entity.description).trim()
-
-            when {
-                // Exact description match
-                entityDesc == cleanPattern -> true
-                // Exact normalized description match
-                normalizedPattern.isNotBlank() && entityNorm == normalizedPattern -> true
-                // Substring containment on normalized forms
-                normalizedPattern.length >= 4 && (entityNorm.contains(normalizedPattern) || normalizedPattern.contains(entityNorm)) -> true
-                // Substring containment on raw descriptions
-                cleanPattern.length >= 4 && (entityDesc.contains(cleanPattern) || cleanPattern.contains(entityDesc)) -> true
-                // Matching token overlap (e.g. key merchant name present in both)
-                patternTokens.isNotEmpty() && patternTokens.any { token ->
-                    entityNorm.contains(token) || entityDesc.contains(token)
-                } -> true
-                else -> false
-            }
+            com.varsel.expensetracker.category.SimilarTransactionMatcher.matches(
+                sourceDescription = pattern,
+                candidateDescription = entity.description,
+                normalizer = descriptionNormalizer
+            )
         }.map { it.toDomain() }
     }
 

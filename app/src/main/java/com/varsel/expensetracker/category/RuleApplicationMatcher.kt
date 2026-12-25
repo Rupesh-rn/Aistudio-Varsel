@@ -21,11 +21,11 @@ object RuleApplicationMatcher {
         val descUpper = transaction.description.uppercase()
         val rawUpper = transaction.rawDescription?.uppercase().orEmpty()
 
-        val regex = Regex("\\b${Regex.escape(pattern)}\\b")
+        // Use alphanumeric boundaries so punctuation and underscores delimit words,
+        // while preventing partial substring matches (e.g. "EGG" will not match "VEGGIES" or "EGGS").
+        val regex = Regex("(?<![A-Z0-9])${Regex.escape(pattern)}(?![A-Z0-9])")
         return regex.containsMatchIn(descUpper) ||
-            (rawUpper.isNotBlank() && regex.containsMatchIn(rawUpper)) ||
-            descUpper.contains(pattern) ||
-            (rawUpper.isNotBlank() && rawUpper.contains(pattern))
+            (rawUpper.isNotBlank() && regex.containsMatchIn(rawUpper))
     }
 
     fun isUncategorized(category: String): Boolean {
@@ -37,7 +37,8 @@ object RuleApplicationMatcher {
 
     fun buildUpdatePlan(
         transactions: List<TransactionEntity>,
-        rules: List<CustomRuleEntity>
+        rules: List<CustomRuleEntity>,
+        updateDescriptions: Boolean = false
     ): RuleUpdatePlan {
         if (transactions.isEmpty() || rules.isEmpty()) {
             return RuleUpdatePlan(emptyList(), emptyList())
@@ -49,10 +50,14 @@ object RuleApplicationMatcher {
         for (tx in transactions) {
             val matchedRule = rules.firstOrNull { matches(tx, it) } ?: continue
             val targetCategory = matchedRule.categoryName.trim().ifBlank { tx.category }
-            val targetDescription = matchedRule.displayDescription.trim().ifBlank { tx.description }
+            val targetDescription = if (updateDescriptions) {
+                matchedRule.displayDescription.trim().ifBlank { tx.description }
+            } else {
+                tx.description
+            }
 
             val needsUpdate = !tx.category.equals(targetCategory, ignoreCase = true) ||
-                tx.description != targetDescription
+                (updateDescriptions && tx.description != targetDescription)
             if (!needsUpdate) continue
 
             val updated = tx.copy(

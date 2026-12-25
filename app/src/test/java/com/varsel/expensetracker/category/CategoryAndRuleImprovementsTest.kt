@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,20 +119,106 @@ class CategoryAndRuleImprovementsTest {
             role = "NORMAL"
         )
 
-        val plan = RuleApplicationMatcher.buildUpdatePlan(
+        // Default safe mode: category-only, descriptions preserved
+        val categoryOnlyPlan = RuleApplicationMatcher.buildUpdatePlan(
             transactions = listOf(uncatTx, alreadyCategorizedOther, alreadyUpToDate),
             rules = listOf(rule)
         )
 
-        assertEquals(2, plan.allUpdates.size)
-        assertEquals(1, plan.uncategorizedOnlyUpdates.size)
-        val updatedUncat = plan.uncategorizedOnlyUpdates.first()
-        assertEquals(1L, updatedUncat.id)
-        assertEquals("Swiggy", updatedUncat.description)
-        assertEquals("Dining & Food", updatedUncat.category)
-        assertEquals(320.0, updatedUncat.amount, 0.0)
-        assertEquals("late dinner", updatedUncat.notes)
-        assertEquals("evt_1", updatedUncat.transactionLinkId)
+        assertEquals(2, categoryOnlyPlan.allUpdates.size)
+        assertEquals(1, categoryOnlyPlan.uncategorizedOnlyUpdates.size)
+        val updatedUncatSafe = categoryOnlyPlan.uncategorizedOnlyUpdates.first()
+        assertEquals(1L, updatedUncatSafe.id)
+        assertEquals("UPI-SWIGGY-ORDER", updatedUncatSafe.description)
+        assertEquals("Dining & Food", updatedUncatSafe.category)
+        assertEquals(320.0, updatedUncatSafe.amount, 0.0)
+        assertEquals("late dinner", updatedUncatSafe.notes)
+        assertEquals("evt_1", updatedUncatSafe.transactionLinkId)
+
+        // Opt-in rename mode: updates both category and description while preserving non-rule fields
+        val renamePlan = RuleApplicationMatcher.buildUpdatePlan(
+            transactions = listOf(uncatTx, alreadyCategorizedOther, alreadyUpToDate),
+            rules = listOf(rule),
+            updateDescriptions = true
+        )
+
+        assertEquals(2, renamePlan.allUpdates.size)
+        assertEquals(1, renamePlan.uncategorizedOnlyUpdates.size)
+        val updatedUncatRenamed = renamePlan.uncategorizedOnlyUpdates.first()
+        assertEquals(1L, updatedUncatRenamed.id)
+        assertEquals("Swiggy", updatedUncatRenamed.description)
+        assertEquals("Dining & Food", updatedUncatRenamed.category)
+        assertEquals(320.0, updatedUncatRenamed.amount, 0.0)
+        assertEquals("late dinner", updatedUncatRenamed.notes)
+        assertEquals("evt_1", updatedUncatRenamed.transactionLinkId)
+    }
+
+    @Test
+    fun `similar transaction matcher avoids substring and partial-word false positives`() {
+        // Exact reported regression scenario: "Chicken and Egg" must NOT match "Egg", "Eggs", or "Veggies"
+        assertFalse(SimilarTransactionMatcher.matches("Chicken and Egg", "Egg"))
+        assertFalse(SimilarTransactionMatcher.matches("Chicken and Egg", "Eggs"))
+        assertFalse(SimilarTransactionMatcher.matches("Chicken and Egg", "Veggies"))
+        assertFalse(SimilarTransactionMatcher.matches("Chicken and Egg", "Chicken Curry"))
+
+        // Legitimate matches for "Chicken and Egg"
+        assertTrue(SimilarTransactionMatcher.matches("Chicken and Egg", "Chicken and Egg"))
+        assertTrue(SimilarTransactionMatcher.matches("Chicken and Egg", "  chicken and egg  "))
+        assertTrue(SimilarTransactionMatcher.matches("Chicken and Egg", "Egg and Chicken"))
+        assertTrue(SimilarTransactionMatcher.matches("Chicken and Egg", "UPI-CHICKEN-EGG-98765"))
+
+        // Single-word source matches whole word only (not substring inside Veggies or plural Eggs)
+        assertTrue(SimilarTransactionMatcher.matches("Egg", "Egg"))
+        assertTrue(SimilarTransactionMatcher.matches("Egg", "Fresh Egg"))
+        assertFalse(SimilarTransactionMatcher.matches("Egg", "Eggs"))
+        assertFalse(SimilarTransactionMatcher.matches("Egg", "Veggies"))
+
+        // Noise-only source falls back to exact / exact normalized match only
+        assertTrue(SimilarTransactionMatcher.matches("UPI TRF", "UPI TRF"))
+        assertFalse(SimilarTransactionMatcher.matches("UPI TRF", "UPI TRF AMAZON"))
+    }
+
+    @Test
+    fun `rule application matcher enforces whole-word boundaries without substring fallback`() {
+        val eggRule = CustomRuleEntity(
+            id = 20L,
+            pattern = "EGG",
+            displayDescription = "Chicken and Egg",
+            categoryName = "Groceries"
+        )
+        val eggTx = TransactionEntity(
+            id = 1L, amount = 60.0, type = "EXPENSE", description = "Egg",
+            category = "Food", dateTimestamp = 1700000000000L, role = "NORMAL"
+        )
+        val eggsTx = TransactionEntity(
+            id = 2L, amount = 90.0, type = "EXPENSE", description = "Eggs",
+            category = "Food", dateTimestamp = 1700000001000L, role = "NORMAL"
+        )
+        val veggiesTx = TransactionEntity(
+            id = 3L, amount = 120.0, type = "EXPENSE", description = "Veggies",
+            category = "Groceries", dateTimestamp = 1700000002000L, role = "NORMAL"
+        )
+        val underscoreSwiggyTx = TransactionEntity(
+            id = 4L, amount = 250.0, type = "EXPENSE", description = "UPI_SWIGGY_12345",
+            category = "Uncategorized", dateTimestamp = 1700000003000L, role = "NORMAL"
+        )
+        val swiggyRule = CustomRuleEntity(
+            id = 21L, pattern = "SWIGGY", displayDescription = "Swiggy", categoryName = "Dining & Food"
+        )
+
+        assertTrue(RuleApplicationMatcher.matches(eggTx, eggRule))
+        assertFalse(RuleApplicationMatcher.matches(eggsTx, eggRule))
+        assertFalse(RuleApplicationMatcher.matches(veggiesTx, eggRule))
+        assertTrue(RuleApplicationMatcher.matches(underscoreSwiggyTx, swiggyRule))
+
+        val plan = RuleApplicationMatcher.buildUpdatePlan(
+            transactions = listOf(eggTx, eggsTx, veggiesTx),
+            rules = listOf(eggRule),
+            updateDescriptions = false
+        )
+        assertEquals(listOf(1L), plan.allUpdates.map { it.id })
+        assertEquals("Egg", plan.allUpdates.first().description)
+        assertEquals("Groceries", plan.allUpdates.first().category)
     }
 
     @Test

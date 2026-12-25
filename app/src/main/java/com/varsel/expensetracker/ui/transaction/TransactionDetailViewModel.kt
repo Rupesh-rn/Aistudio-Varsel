@@ -830,6 +830,7 @@ class TransactionDetailViewModel @Inject constructor(
 
     fun prepareSaveSmartRuleDialog() {
         val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
+        _uiState.value = current.copy(updateDescriptionForSimilar = false)
         loadSimilarTransactions(current.selectedPastTimeframe, current.customCutoffTimestamp)
     }
 
@@ -895,7 +896,7 @@ class TransactionDetailViewModel @Inject constructor(
     fun saveChanges(
         createSmartRule: Boolean = true,
         applyToSimilar: Boolean = false,
-        updateDescriptionForSimilar: Boolean = true
+        updateDescriptionForSimilar: Boolean = false
     ) {
         val current = _uiState.value as? TransactionDetailUiState.Loaded ?: return
         if (current.isSaving) return
@@ -944,11 +945,15 @@ class TransactionDetailViewModel @Inject constructor(
                 transactionRepository.updateTransaction(updatedTransaction)
 
                 if (applyToSimilar && current.similarTransactions.isNotEmpty()) {
+                    val isDescriptionEdited =
+                        current.editableDescription.trim() != current.transaction.description.trim() &&
+                            current.editableDescription.isNotBlank()
+                    val shouldRenameSimilar = updateDescriptionForSimilar && isDescriptionEdited
                     val similarToUpdate = current.similarTransactions.map { sim ->
                         sim.copy(
                             category = current.selectedCategory,
-                            description = if (updateDescriptionForSimilar && current.editableDescription.isNotBlank()) {
-                                current.editableDescription
+                            description = if (shouldRenameSimilar) {
+                                current.editableDescription.trim()
                             } else {
                                 sim.description
                             }

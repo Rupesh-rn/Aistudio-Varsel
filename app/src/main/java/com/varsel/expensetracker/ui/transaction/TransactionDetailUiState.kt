@@ -209,7 +209,7 @@ sealed interface TransactionDetailUiState {
         val customCutoffTimestamp: Long? = null,
         val isLoadingSimilar: Boolean = false,
         val applyToSimilarTransactions: Boolean = false,
-        val updateDescriptionForSimilar: Boolean = true,
+        val updateDescriptionForSimilar: Boolean = false,
         val error: AppError? = null
 
     ) : TransactionDetailUiState
