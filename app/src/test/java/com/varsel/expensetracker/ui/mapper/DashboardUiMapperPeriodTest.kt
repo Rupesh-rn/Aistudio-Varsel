@@ -111,4 +111,47 @@ fun testHistoricalTransactionsWithoutCurrentMonthData() {
     )
     assertEquals(0.0, resultLast3Months.balanceSummary.totalIncome, 0.01)
 }
+
+@Test
+fun testLast3And6MonthsIgnoreFutureDatedTransactions() {
+    val cal = Calendar.getInstance()
+    val now = cal.timeInMillis
+
+    cal.add(Calendar.MONTH, 1)
+    cal.set(Calendar.DAY_OF_MONTH, 15)
+    val nextMonth = cal.timeInMillis
+
+    val txns = listOf(
+        Transaction(
+            id = 1L,
+            amount = 1000.0,
+            type = TransactionType.INCOME,
+            role = TransactionRole.NORMAL,
+            dateTimestamp = now,
+            description = "This Month Income",
+            category = "Income"
+        ),
+        Transaction(
+            id = 2L,
+            amount = 2000.0,
+            type = TransactionType.INCOME,
+            role = TransactionRole.NORMAL,
+            dateTimestamp = nextMonth,
+            description = "Future Income",
+            category = "Income"
+        )
+    )
+
+    val resultLast3Months = mapper.map(txns, emptyList(), period = "Last 3 Months")
+    assertEquals(1000.0, resultLast3Months.balanceSummary.totalIncome, 0.01)
+
+    val resultLast6Months = mapper.map(txns, emptyList(), period = "Last 6 Months")
+    assertEquals(1000.0, resultLast6Months.balanceSummary.totalIncome, 0.01)
+
+    val resultThisMonth = mapper.map(txns, emptyList(), period = "This Month")
+    assertEquals(1000.0, resultThisMonth.balanceSummary.totalIncome, 0.01)
+
+    val resultThisYear = mapper.map(txns, emptyList(), period = "This Year")
+    assertEquals(1000.0, resultThisYear.balanceSummary.totalIncome, 0.01)
+}
 }

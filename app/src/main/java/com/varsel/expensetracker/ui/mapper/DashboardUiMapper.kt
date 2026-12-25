@@ -63,7 +63,7 @@ val anchorMonth = currentMonth
         val currentMonthTransactions =
             transactions.filter {
                 it.dateTimestamp >= activeMonthStart &&
-                    (if (anchorYear == currentYear && anchorMonth == currentMonth) true else it.dateTimestamp < nextMonthStart)
+                    it.dateTimestamp < nextMonthStart
             }
 
         //--------------------------------------------------
@@ -94,12 +94,11 @@ val anchorMonth = currentMonth
             }
             normalizedPeriod.contains("year") -> {
                 val startOfYear = calendarAtStartOfMonth(anchorYear, Calendar.JANUARY)
-                val startOfNextYear = calendarAtStartOfMonth(anchorYear + 1, Calendar.JANUARY)
                 val startOfPrevYear = calendarAtStartOfMonth(anchorYear - 1, Calendar.JANUARY)
 
                 targetTransactions = transactions.filter {
                     it.dateTimestamp >= startOfYear &&
-                        (if (anchorYear == currentYear) true else it.dateTimestamp < startOfNextYear)
+                        it.dateTimestamp < nextMonthStart
                 }
                 previousPeriodTransactions = transactions.filter {
                     it.dateTimestamp >= startOfPrevYear && it.dateTimestamp < startOfYear
@@ -120,7 +119,7 @@ val anchorMonth = currentMonth
 
                 targetTransactions = transactions.filter {
                     it.dateTimestamp >= startOf6Months &&
-                        (if (anchorYear == currentYear && anchorMonth == currentMonth) true else it.dateTimestamp < nextMonthStart)
+                        it.dateTimestamp < nextMonthStart
                 }
                 previousPeriodTransactions = transactions.filter {
                     it.dateTimestamp >= startOfPrev6Months && it.dateTimestamp < startOf6Months
@@ -141,7 +140,7 @@ val anchorMonth = currentMonth
 
                 targetTransactions = transactions.filter {
                     it.dateTimestamp >= startOf3Months &&
-                        (if (anchorYear == currentYear && anchorMonth == currentMonth) true else it.dateTimestamp < nextMonthStart)
+                        it.dateTimestamp < nextMonthStart
                 }
                 previousPeriodTransactions = transactions.filter {
                     it.dateTimestamp >= startOfPrev3Months && it.dateTimestamp < startOf3Months
