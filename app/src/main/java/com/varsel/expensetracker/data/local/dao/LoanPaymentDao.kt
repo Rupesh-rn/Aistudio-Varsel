@@ -36,6 +36,21 @@ interface LoanPaymentDao {
     @Query("UPDATE loan_payments SET linkedTransactionId = NULL WHERE linkedTransactionId = :transactionId")
     suspend fun clearLinksForTransactionId(transactionId: Long)
 
+    /**
+     * Clears the link of every loan payment that points to a transaction of
+     * the given statement import. Use it before those transactions are deleted.
+     */
+    @Query(
+        """
+        UPDATE loan_payments
+        SET linkedTransactionId = NULL
+        WHERE linkedTransactionId IN (
+            SELECT id FROM transactions WHERE statementSnapshotId = :snapshotId
+        )
+        """
+    )
+    suspend fun clearLinksForSnapshot(snapshotId: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPayment(payment: LoanPaymentEntity): Long
 

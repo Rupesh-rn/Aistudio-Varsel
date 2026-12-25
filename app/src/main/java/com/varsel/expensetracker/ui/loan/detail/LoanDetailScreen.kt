@@ -936,12 +936,13 @@ private fun LoanPaymentsTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            if (payment.linkedTransactionId != null) {
+                            // A link whose transaction was deleted (for example with an
+                            // import) counts as unlinked, so the chip cannot mislead.
+                            if (payment.linkedTransactionId != null && linkedTx != null) {
                                 val chipLabel = when {
-                                    linkedTx != null && !linkedTx.accountLast4.isNullOrBlank() ->
+                                    !linkedTx.accountLast4.isNullOrBlank() ->
                                         "Linked •••• ${linkedTx.accountLast4}"
-                                    linkedTx != null -> "Linked • ${linkedTx.description}"
-                                    else -> "Linked to bank debit"
+                                    else -> "Linked • ${linkedTx.description}"
                                 }
                                 AssistChip(
                                     onClick = { onUnlinkClick(payment) },

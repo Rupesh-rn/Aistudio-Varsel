@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.varsel.expensetracker.data.local.AppDatabase
+import com.varsel.expensetracker.data.local.entity.LoanPaymentEntity
 import com.varsel.expensetracker.data.local.entity.StatementSnapshotEntity
 import com.varsel.expensetracker.data.local.entity.TransactionEntity
 import kotlinx.coroutines.runBlocking
@@ -32,7 +33,10 @@ class DeleteImportSafetyTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = StatementSnapshotRepositoryImpl(db.statementSnapshotDao())
+        repository = StatementSnapshotRepositoryImpl(
+            db.statementSnapshotDao(),
+            db.loanPaymentDao()
+        )
     }
 
     @After
@@ -74,6 +78,19 @@ class DeleteImportSafetyTest {
         val ids = dao.insertTransactionsReturningIds(listOf(imported, manual))
         assertEquals(2, ids.size)
 
+        // An EMI payment points at the imported row, like the auto-link on import.
+        val loanPaymentDao = db.loanPaymentDao()
+        val paymentId = loanPaymentDao.insertPayment(
+            LoanPaymentEntity(
+                loanId = 7L,
+                paymentDateTimestamp = 1_500L,
+                amount = 250.0,
+                principalComponent = 200.0,
+                interestComponent = 50.0,
+                linkedTransactionId = ids.first()
+            )
+        )
+
         val snapshot = repository.getAllSnapshots().first { it.id == snapshotId }
         repository.deleteSnapshotWithTransactions(snapshot)
 
@@ -81,5 +98,10 @@ class DeleteImportSafetyTest {
         assertEquals(1, left.size)
         assertEquals("Manual expense", left.first().description)
         assertTrue(dao.getAllTransactionsList().none { it.statementSnapshotId != null })
+
+        // The EMI payment keeps its record but loses the link to the deleted row.
+        val payment = loanPaymentDao.getPaymentByIdSync(paymentId)
+        assertTrue(payment != null)
+        assertEquals(null, payment?.linkedTransactionId)
     }
 }
