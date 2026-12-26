@@ -8,7 +8,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -30,9 +28,15 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -115,24 +118,15 @@ fun ReportsHeader(
                 modifier = Modifier.weight(1f)
             ) {
                 if (onBackClick != null) {
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = onBackClick,
                         modifier = Modifier.testTag("reports_back_button")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back",
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
 
@@ -157,80 +151,37 @@ fun ReportsHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Flat minimal Filter Pill
-                Surface(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(onClick = onFilterClick),
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (hasActiveAccountFilter) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
+                // Account filter chip
+                FilterChip(
+                    selected = hasActiveAccountFilter,
+                    onClick = onFilterClick,
+                    label = {
+                        Text(
+                            text = if (hasActiveAccountFilter) accountFilterLabel else "Filter",
+                            maxLines = 1
+                        )
+                    },
+                    leadingIcon = {
                         Icon(
                             imageVector = Icons.Outlined.FilterList,
                             contentDescription = "Filter accounts",
-                            tint = if (hasActiveAccountFilter) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(FilterChipDefaults.IconSize)
                         )
+                    },
+                    modifier = Modifier.testTag("reports_filter_chip")
+                )
 
-                        if (hasActiveAccountFilter) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                        }
-
-                        Text(
-                            text = if (hasActiveAccountFilter) accountFilterLabel else "Filter",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.5.sp
-                            ),
-                            color = if (hasActiveAccountFilter) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                // Export Action IconButton (accessible 48dp target)
+                // Export action
                 if (onExportClick != null) {
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = onExportClick,
                         modifier = Modifier.testTag("reports_export_button")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.FileDownload,
-                                contentDescription = "Export report",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Outlined.FileDownload,
+                            contentDescription = "Export report",
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -297,7 +248,7 @@ fun ReportsHeader(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = {
                             slideDirection = -1
                             onPreviousPeriod()
@@ -308,11 +259,6 @@ fun ReportsHeader(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = "Previous period",
-                            tint = if (isPreviousEnabled) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                            },
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -364,7 +310,7 @@ fun ReportsHeader(
                         }
                     }
 
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = {
                             slideDirection = 1
                             onNextPeriod()
@@ -375,11 +321,6 @@ fun ReportsHeader(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = "Next period",
-                            tint = if (isNextEnabled) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                            },
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -388,49 +329,29 @@ fun ReportsHeader(
 
             // Comparison Window Selector (3M / 6M)
             if (showComparisonWindowSelector) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = cardBg,
-                    border = BorderStroke(1.dp, cardBorder),
-                    tonalElevation = 1.dp,
-                    modifier = Modifier.height(48.dp)
+                val windows = ComparisonWindow.values()
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier.height(40.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        ComparisonWindow.values().forEach { window ->
-                            val isSelected = window == selectedComparisonWindow
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onComparisonWindowSelected(window) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.Transparent
-                                },
-                                tonalElevation = if (isSelected) 2.dp else 0.dp
-                            ) {
+                    windows.forEachIndexed { index, window ->
+                        SegmentedButton(
+                            selected = window == selectedComparisonWindow,
+                            onClick = { onComparisonWindowSelected(window) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = windows.size
+                            ),
+                            label = {
                                 Text(
                                     text = when (window) {
                                         ComparisonWindow.THREE_MONTHS -> "3M"
                                         ComparisonWindow.SIX_MONTHS -> "6M"
                                     },
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                    maxLines = 1
                                 )
-                            }
-                        }
+                            },
+                            modifier = Modifier.testTag("reports_window_${window.name}")
+                        )
                     }
                 }
             }

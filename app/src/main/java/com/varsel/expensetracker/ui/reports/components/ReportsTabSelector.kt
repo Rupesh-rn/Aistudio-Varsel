@@ -1,47 +1,32 @@
 package com.varsel.expensetracker.ui.reports.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DonutSmall
 import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SingleChoiceSegmentedButtonRowScope
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.varsel.expensetracker.ui.design.AppColors
 import com.varsel.expensetracker.ui.reports.ComparisonMode
 import com.varsel.expensetracker.ui.reports.ReportsFlow
 import com.varsel.expensetracker.ui.reports.ReportsTab
-import com.varsel.expensetracker.ui.theme.isDark
 
 /**
  * Consolidated Sticky Control Header:
@@ -62,161 +47,116 @@ fun ReportsStickyControls(
     selectedComparisonMode: ComparisonMode = ComparisonMode.fromReportsFlow(selectedFlow),
     onComparisonModeSelected: (ComparisonMode) -> Unit = { onFlowSelected(it.toReportsFlowOrDefault()) }
 ) {
-    val isDark = MaterialTheme.colorScheme.isDark
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val activePillBg = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerLowest
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-
-    val expenseAccent = if (isDark) Color(0xFFF87171) else AppColors.Expense
-    val incomeAccent = if (isDark) Color(0xFF4ADE80) else AppColors.Income
-    val netAccent = MaterialTheme.colorScheme.primary
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Row 1: Overview | Compare | Insights
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = trackColor
-        ) {
-            Row(
+        ReportsSegmentedRow {
+            ReportsSegmentedButton(
+                label = "Overview",
+                icon = Icons.Default.DonutSmall,
+                selected = selectedTab == ReportsTab.OVERVIEW,
+                index = 0,
+                count = 3,
+                onClick = { onTabSelected(ReportsTab.OVERVIEW) },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                SegmentedPill(
-                    label = "Overview",
-                    icon = Icons.Default.DonutSmall,
-                    selected = selectedTab == ReportsTab.OVERVIEW,
-                    activeBg = activePillBg,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    onClick = { onTabSelected(ReportsTab.OVERVIEW) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("reports_tab_overview")
-                )
+                    .weight(1f)
+                    .testTag("reports_tab_overview")
+            )
 
-                SegmentedPill(
-                    label = "Compare",
-                    icon = Icons.Default.ShowChart,
-                    selected = selectedTab == ReportsTab.COMPARE,
-                    activeBg = activePillBg,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    onClick = { onTabSelected(ReportsTab.COMPARE) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("reports_tab_compare")
-                )
+            ReportsSegmentedButton(
+                label = "Compare",
+                icon = Icons.AutoMirrored.Filled.ShowChart,
+                selected = selectedTab == ReportsTab.COMPARE,
+                index = 1,
+                count = 3,
+                onClick = { onTabSelected(ReportsTab.COMPARE) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("reports_tab_compare")
+            )
 
-                SegmentedPill(
-                    label = "Insights",
-                    icon = Icons.Default.Insights,
-                    selected = selectedTab == ReportsTab.INSIGHTS,
-                    activeBg = activePillBg,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    onClick = { onTabSelected(ReportsTab.INSIGHTS) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("reports_tab_insights")
-                )
-            }
+            ReportsSegmentedButton(
+                label = "Insights",
+                icon = Icons.Default.Insights,
+                selected = selectedTab == ReportsTab.INSIGHTS,
+                index = 2,
+                count = 3,
+                onClick = { onTabSelected(ReportsTab.INSIGHTS) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("reports_tab_insights")
+            )
         }
 
         // Row 2: Contextual Flow Switcher (hidden on Insights tab)
         when {
             selectedTab == ReportsTab.COMPARE && showNetOption -> {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = trackColor
-                ) {
-                    Row(
+                ReportsSegmentedRow {
+                    ReportsSegmentedButton(
+                        label = "Expenses",
+                        icon = Icons.Outlined.ArrowUpward,
+                        selected = selectedComparisonMode == ComparisonMode.EXPENSES,
+                        index = 0,
+                        count = 3,
+                        onClick = { onComparisonModeSelected(ComparisonMode.EXPENSES) },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        SegmentedPill(
-                            label = "Expenses",
-                            icon = Icons.Outlined.ArrowUpward,
-                            selected = selectedComparisonMode == ComparisonMode.EXPENSES,
-                            activeBg = activePillBg,
-                            activeColor = expenseAccent,
-                            onClick = { onComparisonModeSelected(ComparisonMode.EXPENSES) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("compare_mode_expenses")
-                        )
+                            .weight(1f)
+                            .testTag("compare_mode_expenses")
+                    )
 
-                        SegmentedPill(
-                            label = "Income",
-                            icon = Icons.Outlined.ArrowDownward,
-                            selected = selectedComparisonMode == ComparisonMode.INCOME,
-                            activeBg = activePillBg,
-                            activeColor = incomeAccent,
-                            onClick = { onComparisonModeSelected(ComparisonMode.INCOME) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("compare_mode_income")
-                        )
+                    ReportsSegmentedButton(
+                        label = "Income",
+                        icon = Icons.Outlined.ArrowDownward,
+                        selected = selectedComparisonMode == ComparisonMode.INCOME,
+                        index = 1,
+                        count = 3,
+                        onClick = { onComparisonModeSelected(ComparisonMode.INCOME) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("compare_mode_income")
+                    )
 
-                        SegmentedPill(
-                            label = "Net",
-                            icon = Icons.Default.AccountBalanceWallet,
-                            selected = selectedComparisonMode == ComparisonMode.NET,
-                            activeBg = activePillBg,
-                            activeColor = netAccent,
-                            onClick = { onComparisonModeSelected(ComparisonMode.NET) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("compare_mode_net")
-                        )
-                    }
+                    ReportsSegmentedButton(
+                        label = "Net",
+                        icon = Icons.Default.AccountBalanceWallet,
+                        selected = selectedComparisonMode == ComparisonMode.NET,
+                        index = 2,
+                        count = 3,
+                        onClick = { onComparisonModeSelected(ComparisonMode.NET) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("compare_mode_net")
+                    )
                 }
             }
 
             selectedTab == ReportsTab.OVERVIEW -> {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = trackColor
-                ) {
-                    Row(
+                ReportsSegmentedRow {
+                    ReportsSegmentedButton(
+                        label = "Expenses",
+                        icon = Icons.Outlined.ArrowUpward,
+                        selected = selectedFlow == ReportsFlow.EXPENSES,
+                        index = 0,
+                        count = 2,
+                        onClick = { onFlowSelected(ReportsFlow.EXPENSES) },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        SegmentedPill(
-                            label = "Expenses",
-                            icon = Icons.Outlined.ArrowUpward,
-                            selected = selectedFlow == ReportsFlow.EXPENSES,
-                            activeBg = activePillBg,
-                            activeColor = expenseAccent,
-                            onClick = { onFlowSelected(ReportsFlow.EXPENSES) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("reports_flow_expenses")
-                        )
+                            .weight(1f)
+                            .testTag("reports_flow_expenses")
+                    )
 
-                        SegmentedPill(
-                            label = "Income",
-                            icon = Icons.Outlined.ArrowDownward,
-                            selected = selectedFlow == ReportsFlow.INCOME,
-                            activeBg = activePillBg,
-                            activeColor = incomeAccent,
-                            onClick = { onFlowSelected(ReportsFlow.INCOME) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("reports_flow_income")
-                        )
-                    }
+                    ReportsSegmentedButton(
+                        label = "Income",
+                        icon = Icons.Outlined.ArrowDownward,
+                        selected = selectedFlow == ReportsFlow.INCOME,
+                        index = 1,
+                        count = 2,
+                        onClick = { onFlowSelected(ReportsFlow.INCOME) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reports_flow_income")
+                    )
                 }
             }
         }
@@ -232,108 +172,80 @@ fun ReportsTabSelector(
     onTabSelected: (ReportsTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.isDark
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val activePillBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surface
+    ReportsSegmentedRow(modifier = modifier) {
+        ReportsSegmentedButton(
+            label = "Overview",
+            icon = Icons.Default.DonutSmall,
+            selected = selectedTab == ReportsTab.OVERVIEW,
+            index = 0,
+            count = 3,
+            onClick = { onTabSelected(ReportsTab.OVERVIEW) },
+            modifier = Modifier.weight(1f)
+        )
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = trackColor
-    ) {
-        Row(
-            modifier = Modifier
-                .height(44.dp)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            SegmentedPill(
-                label = "Overview",
-                icon = Icons.Default.DonutSmall,
-                selected = selectedTab == ReportsTab.OVERVIEW,
-                activeBg = activePillBg,
-                activeColor = MaterialTheme.colorScheme.primary,
-                onClick = { onTabSelected(ReportsTab.OVERVIEW) },
-                modifier = Modifier.weight(1f)
-            )
+        ReportsSegmentedButton(
+            label = "Compare",
+            icon = Icons.AutoMirrored.Filled.ShowChart,
+            selected = selectedTab == ReportsTab.COMPARE,
+            index = 1,
+            count = 3,
+            onClick = { onTabSelected(ReportsTab.COMPARE) },
+            modifier = Modifier.weight(1f)
+        )
 
-            SegmentedPill(
-                label = "Compare",
-                icon = Icons.Default.ShowChart,
-                selected = selectedTab == ReportsTab.COMPARE,
-                activeBg = activePillBg,
-                activeColor = MaterialTheme.colorScheme.primary,
-                onClick = { onTabSelected(ReportsTab.COMPARE) },
-                modifier = Modifier.weight(1f)
-            )
-
-            SegmentedPill(
-                label = "Insights",
-                icon = Icons.Default.Insights,
-                selected = selectedTab == ReportsTab.INSIGHTS,
-                activeBg = activePillBg,
-                activeColor = MaterialTheme.colorScheme.primary,
-                onClick = { onTabSelected(ReportsTab.INSIGHTS) },
-                modifier = Modifier.weight(1f)
-            )
-        }
+        ReportsSegmentedButton(
+            label = "Insights",
+            icon = Icons.Default.Insights,
+            selected = selectedTab == ReportsTab.INSIGHTS,
+            index = 2,
+            count = 3,
+            onClick = { onTabSelected(ReportsTab.INSIGHTS) },
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
 @Composable
-private fun SegmentedPill(
+private fun ReportsSegmentedRow(
+    modifier: Modifier = Modifier,
+    content: @Composable SingleChoiceSegmentedButtonRowScope.() -> Unit
+) {
+    SingleChoiceSegmentedButtonRow(
+        modifier = modifier.fillMaxWidth(),
+        content = content
+    )
+}
+
+@Composable
+private fun SingleChoiceSegmentedButtonRowScope.ReportsSegmentedButton(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    activeBg: Color,
-    activeColor: Color,
+    index: Int,
+    count: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val backgroundColor by animateColorAsState(
-        targetValue = if (selected) activeBg else Color.Transparent,
-        animationSpec = tween(durationMillis = 160),
-        label = "seg_bg"
-    )
-
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 160),
-        label = "seg_fg"
-    )
-
-    Surface(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(11.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(11.dp),
-        color = backgroundColor,
-        shadowElevation = if (selected) 0.5.dp else 0.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
+    SegmentedButton(
+        selected = selected,
+        onClick = onClick,
+        shape = SegmentedButtonDefaults.itemShape(index = index, count = count),
+        modifier = modifier,
+        icon = {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(SegmentedButtonDefaults.IconSize)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+        },
+        label = {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 11.5.sp
-                ),
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = contentColor,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
-    }
+    )
 }
