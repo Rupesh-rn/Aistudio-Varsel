@@ -2,7 +2,9 @@ package com.varsel.expensetracker.ui.reports.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -49,7 +51,7 @@ fun ReportsStickyControls(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // Row 1: Overview | Compare | Insights
         ReportsSegmentedRow {
@@ -230,18 +232,19 @@ private fun SingleChoiceSegmentedButtonRowScope.ReportsSegmentedButton(
         selected = selected,
         onClick = onClick,
         shape = SegmentedButtonDefaults.itemShape(index = index, count = count),
-        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        modifier = modifier.height(34.dp),
         icon = {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(SegmentedButtonDefaults.IconSize)
+                modifier = Modifier.size(16.dp)
             )
         },
         label = {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis

@@ -351,7 +351,7 @@ private fun ReportsScreenContent(
                         onFilterClick = onFilterClick,
                         onBackClick = onBackClick,
                         onExportClick = onExportClick,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp)
                     )
 
                     // Sticky Segment Controls (Overview vs Compare & Expenses vs Income)
@@ -376,7 +376,7 @@ private fun ReportsScreenContent(
                                 showNetOption = true,
                                 selectedComparisonMode = uiState.comparisonMode,
                                 onComparisonModeSelected = onComparisonModeSelected,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                             if (scrollState.value > 0) {
                                 androidx.compose.material3.HorizontalDivider(

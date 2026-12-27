@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -104,7 +103,7 @@ fun ReportsHeader(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Top Navigation Row: Back Button + Title + Subtitle + Tactile Filter Button
         Row(
@@ -118,33 +117,28 @@ fun ReportsHeader(
                 modifier = Modifier.weight(1f)
             ) {
                 if (onBackClick != null) {
-                    FilledTonalIconButton(
+                    IconButton(
                         onClick = onBackClick,
                         modifier = Modifier.testTag("reports_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "Back",
-                            modifier = Modifier.size(20.dp)
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = "Financial Reports",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Cash flow distribution & analytics",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "Financial Reports",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
             }
 
             Row(
@@ -173,14 +167,15 @@ fun ReportsHeader(
 
                 // Export action
                 if (onExportClick != null) {
-                    FilledTonalIconButton(
+                    IconButton(
                         onClick = onExportClick,
                         modifier = Modifier.testTag("reports_export_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.FileDownload,
                             contentDescription = "Export report",
-                            modifier = Modifier.size(20.dp)
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -243,12 +238,12 @@ fun ReportsHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 4.dp),
+                        .height(40.dp)
+                        .padding(horizontal = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilledTonalIconButton(
+                    IconButton(
                         onClick = {
                             slideDirection = -1
                             onPreviousPeriod()
@@ -267,8 +262,8 @@ fun ReportsHeader(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(enabled = onSelectMonth != null) {
                                 showMonthPicker = true
                             }
@@ -310,7 +305,7 @@ fun ReportsHeader(
                         }
                     }
 
-                    FilledTonalIconButton(
+                    IconButton(
                         onClick = {
                             slideDirection = 1
                             onNextPeriod()
