@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.varsel.expensetracker.ui.motion.RegisterBackdropBlur
 import com.varsel.expensetracker.ui.reports.PeriodFilter
 import com.varsel.expensetracker.ui.reports.ReportsAccount
 import com.varsel.expensetracker.ui.theme.isDark
@@ -87,6 +88,7 @@ fun ReportFilterSheet(
     onDismiss: () -> Unit,
     sheetState: SheetState
 ) {
+    RegisterBackdropBlur()
     var temporarySelectedAccounts by remember(selectedAccountIds) {
         mutableStateOf(selectedAccountIds)
     }

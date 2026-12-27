@@ -374,6 +374,7 @@ private fun MonthYearPickerDialog(
     onDismiss: () -> Unit,
     onMonthSelected: (YearMonth) -> Unit
 ) {
+    com.varsel.expensetracker.ui.motion.RegisterBackdropBlur()
     val currentMonth = YearMonth.now()
     var browsedYear by remember(initialSelection) { mutableIntStateOf(initialSelection.year) }
     val monthRows = remember { Month.values().toList().chunked(3) }

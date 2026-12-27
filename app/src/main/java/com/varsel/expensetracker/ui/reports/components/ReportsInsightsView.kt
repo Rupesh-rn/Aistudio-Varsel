@@ -204,6 +204,7 @@ fun ReportsInsightsView(
     }
 
     actionSheetCategory?.let { target ->
+        com.varsel.expensetracker.ui.motion.RegisterBackdropBlur()
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { actionSheetCategory = null },

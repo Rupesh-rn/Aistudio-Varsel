@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.category.CategoryMetadata
 import com.varsel.expensetracker.ui.components.BankLogoBadge
+import com.varsel.expensetracker.ui.motion.RegisterBackdropBlur
 import com.varsel.expensetracker.ui.theme.isDark
 import java.text.SimpleDateFormat
 import java.util.*
@@ -72,6 +73,7 @@ fun AddEntryBottomSheet(
         dateTimestamp: Long
     ) -> Unit
 ) {
+    RegisterBackdropBlur()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isDark = MaterialTheme.colorScheme.isDark
     val focusManager = LocalFocusManager.current

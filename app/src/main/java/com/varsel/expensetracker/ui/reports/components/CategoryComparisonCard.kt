@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.design.AppColors
 import com.varsel.expensetracker.ui.design.CategoryPalette
+import com.varsel.expensetracker.ui.motion.rememberAnimatedProgress
 import com.varsel.expensetracker.ui.reports.CategoryComparisonItem
 import com.varsel.expensetracker.ui.reports.ComparisonFormatters
 import com.varsel.expensetracker.ui.reports.ReportsFlow
@@ -229,10 +230,15 @@ fun CategoryComparisonCard(
                                         .weight(1f),
                                     contentAlignment = Alignment.BottomCenter
                                 ) {
+                                    val animatedBarFraction = rememberAnimatedProgress(
+                                        targetValue = heightFraction,
+                                        durationMillis = 480,
+                                        delayMillis = index.coerceAtMost(6) * 40
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth(0.54f)
-                                            .fillMaxHeight(heightFraction)
+                                            .fillMaxHeight(animatedBarFraction)
                                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                                             .background(
                                                 if (isTargetMonth) categoryColor else categoryColor.copy(alpha = 0.42f)

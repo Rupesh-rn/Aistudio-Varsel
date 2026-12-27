@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.varsel.expensetracker.ui.motion.AppMotion
+import com.varsel.expensetracker.ui.motion.rememberAnimatedDouble
 import com.varsel.expensetracker.ui.reports.ReportsFlow
 import com.varsel.expensetracker.ui.theme.ExpenseRed
 import com.varsel.expensetracker.ui.theme.IncomeGreen
@@ -78,9 +80,15 @@ fun NetCashFlowCard(
     val incomeProportion = (actualIncome / totalVolume).toFloat()
     val animatedIncomeProportion by animateFloatAsState(
         targetValue = incomeProportion,
-        animationSpec = tween(durationMillis = 500),
+        animationSpec = tween(
+            durationMillis = AppMotion.DATA_ANIM_MS,
+            easing = AppMotion.EmphasizedDecelerate
+        ),
         label = "income_ratio_anim"
     )
+    val animatedNetCashFlow = rememberAnimatedDouble(netCashFlow)
+    val animatedIncome = rememberAnimatedDouble(actualIncome)
+    val animatedExpense = rememberAnimatedDouble(effectiveExpense)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -147,7 +155,7 @@ fun NetCashFlowCard(
 
             // Net Cash Flow Hero Headline
             Text(
-                text = (if (isPositive) "+" else "-") + " " + currencyFormatter.format(abs(netCashFlow)),
+                text = (if (isPositive) "+" else "-") + " " + currencyFormatter.format(abs(animatedNetCashFlow)),
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontSize = 32.sp,
                     lineHeight = 38.sp,
@@ -213,7 +221,7 @@ fun NetCashFlowCard(
                         )
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                     label = "Income",
-                    amount = currencyFormatter.format(actualIncome),
+                    amount = currencyFormatter.format(animatedIncome),
                     shareText = "%.0f%%".format(Locale.ENGLISH, animatedIncomeProportion * 100f),
                     accentColor = incomeColor,
                     isIncome = true
@@ -239,7 +247,7 @@ fun NetCashFlowCard(
                         )
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                     label = "Expenses",
-                    amount = currencyFormatter.format(effectiveExpense),
+                    amount = currencyFormatter.format(animatedExpense),
                     shareText = "%.0f%%".format(Locale.ENGLISH, (1f - animatedIncomeProportion) * 100f),
                     accentColor = expenseColor,
                     isIncome = false

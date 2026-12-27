@@ -33,6 +33,7 @@ import com.varsel.expensetracker.ui.loan.LoansScreen
 import com.varsel.expensetracker.ui.loan.add_edit.AddEditLoanScreen
 import com.varsel.expensetracker.ui.loan.detail.LoanDetailScreen
 import com.varsel.expensetracker.ui.more.MoreScreen
+import com.varsel.expensetracker.ui.motion.AppMotion
 import com.varsel.expensetracker.ui.category.CategoryTab
 import com.varsel.expensetracker.ui.quality.QualityDashboardScreen
 import com.varsel.expensetracker.ui.recurring.RecurringSubscriptionsScreen
@@ -49,6 +50,9 @@ import com.varsel.expensetracker.ui.transaction.TransactionScreen
 fun NavGraph(
     navController: NavHostController,
     innerPadding: PaddingValues,
+    topLevelRoutes: Set<String> = remember {
+        AppDestination.bottomBarItems.map { it.route }.toSet()
+    },
     onDashboardLoadingChanged: (Boolean) -> Unit = {},
     pendingQuickAddMode: com.varsel.expensetracker.ui.transaction.components.ManualEntryMode? = null,
     onConsumeQuickAddMode: () -> Unit = {}
@@ -57,7 +61,43 @@ fun NavGraph(
     NavHost(
         navController = navController,
         startDestination = AppDestination.Home.route,
-        modifier = Modifier.padding(innerPadding)
+        modifier = Modifier.padding(innerPadding),
+        enterTransition = {
+            val fromTab = initialState.destination.route in topLevelRoutes
+            val toTab = targetState.destination.route in topLevelRoutes
+            if (fromTab && toTab) {
+                AppMotion.fadeThroughEnter()
+            } else {
+                AppMotion.sharedAxisXEnter(forward = true)
+            }
+        },
+        exitTransition = {
+            val fromTab = initialState.destination.route in topLevelRoutes
+            val toTab = targetState.destination.route in topLevelRoutes
+            if (fromTab && toTab) {
+                AppMotion.fadeThroughExit()
+            } else {
+                AppMotion.sharedAxisXExit(forward = true)
+            }
+        },
+        popEnterTransition = {
+            val fromTab = initialState.destination.route in topLevelRoutes
+            val toTab = targetState.destination.route in topLevelRoutes
+            if (fromTab && toTab) {
+                AppMotion.fadeThroughEnter()
+            } else {
+                AppMotion.sharedAxisXEnter(forward = false)
+            }
+        },
+        popExitTransition = {
+            val fromTab = initialState.destination.route in topLevelRoutes
+            val toTab = targetState.destination.route in topLevelRoutes
+            if (fromTab && toTab) {
+                AppMotion.fadeThroughExit()
+            } else {
+                AppMotion.sharedAxisXExit(forward = false)
+            }
+        }
     ) {
 
         composable(AppDestination.Home.route) {

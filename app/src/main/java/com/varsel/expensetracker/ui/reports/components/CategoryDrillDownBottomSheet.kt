@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.components.CategoryIconGlyph
 import com.varsel.expensetracker.ui.design.AppColors
 import com.varsel.expensetracker.ui.design.CategoryPalette
+import com.varsel.expensetracker.ui.motion.RegisterBackdropBlur
 import com.varsel.expensetracker.ui.reports.CategoryDrillDownItem
 import com.varsel.expensetracker.ui.reports.CategoryDrillDownState
 import com.varsel.expensetracker.ui.reports.ReportsFlow
@@ -79,6 +80,7 @@ fun CategoryDrillDownBottomSheet(
     onTransactionClick: (Long) -> Unit,
     onFinancialEventClick: (String) -> Unit
 ) {
+    RegisterBackdropBlur()
     val currencyFormatter = remember {
         NumberFormat.getCurrencyInstance(Locale("en", "IN"))
     }

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.design.CategoryPalette
+import com.varsel.expensetracker.ui.motion.rememberAnimatedProgress
 import com.varsel.expensetracker.ui.reports.ReportsIncomeCategory
 import com.varsel.expensetracker.ui.theme.isDark
 import java.text.NumberFormat
@@ -106,6 +107,11 @@ fun IncomeCategoryList(
                     val progressFraction = if (total > 0.0) {
                         (category.totalAmount / total).toFloat().coerceIn(0.015f, 1f)
                     } else 0.015f
+                    val animatedProgress = rememberAnimatedProgress(
+                        targetValue = progressFraction,
+                        durationMillis = 480,
+                        delayMillis = index.coerceAtMost(6) * 35
+                    )
 
                     Box(
                         modifier = Modifier
@@ -116,7 +122,7 @@ fun IncomeCategoryList(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(fraction = progressFraction)
+                                .fillMaxWidth(fraction = animatedProgress)
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(itemColor)

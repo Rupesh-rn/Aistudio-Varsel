@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.ui.design.CategoryPalette
+import com.varsel.expensetracker.ui.motion.rememberAnimatedDouble
 import com.varsel.expensetracker.ui.reports.ReportsIncomeCategory
 import com.varsel.expensetracker.ui.theme.isDark
 import java.text.NumberFormat
@@ -102,6 +103,7 @@ fun IncomeCategoryChart(
 
     val centerLabel = selectedModel?.category ?: "Income"
     val centerAmount = selectedModel?.totalAmount ?: total
+    val animatedCenterAmount = rememberAnimatedDouble(centerAmount, durationMillis = 420)
     val selectedPercentage = if (total > 0.0 && selectedModel != null) {
         (selectedModel.totalAmount / total) * 100.0
     } else null
@@ -227,7 +229,7 @@ fun IncomeCategoryChart(
                     )
 
                     Text(
-                        text = formatter.format(centerAmount),
+                        text = formatter.format(animatedCenterAmount),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.5).sp,

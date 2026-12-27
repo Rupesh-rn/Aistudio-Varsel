@@ -27,10 +27,15 @@ import com.varsel.expensetracker.data.preference.GeneralConfig
 import com.varsel.expensetracker.data.preference.GeneralPreferencesRepository
 import com.varsel.expensetracker.security.BiometricAuthManager
 import com.varsel.expensetracker.security.BiometricLockOverlay
+import com.varsel.expensetracker.ui.motion.AppMotion
+import com.varsel.expensetracker.ui.motion.LocalBackdropBlurController
+import com.varsel.expensetracker.ui.motion.animatedBackdropBlur
+import com.varsel.expensetracker.ui.motion.rememberBackdropBlurController
 import com.varsel.expensetracker.ui.navigation.AppDestination
 import com.varsel.expensetracker.ui.navigation.AppShell
 import com.varsel.expensetracker.ui.navigation.NavGraph
 import com.varsel.expensetracker.ui.theme.VarselExpenseTrackerTheme
+import androidx.compose.ui.unit.dp
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -262,37 +267,56 @@ class MainActivity : FragmentActivity() {
                     it.route == currentRoute
                 } ?: AppDestination.fromRoute(currentRoute)
 
+                val topLevelRoutes = remember(currentNavDestinations) {
+                    currentNavDestinations.map { it.route }.toSet()
+                }
+                val backdropBlurController = rememberBackdropBlurController()
+                val changelogDecision = launchDecision as? LaunchGateDecision.ShowChangelog
+                val shellBlurRadius = when {
+                    isLocked -> AppMotion.LOCK_BLUR_DP.dp
+                    changelogDecision != null -> AppMotion.MODAL_BLUR_DP.dp
+                    else -> backdropBlurController.targetRadius
+                }
+
+                CompositionLocalProvider(LocalBackdropBlurController provides backdropBlurController) {
                 com.varsel.expensetracker.ui.components.keypad.NumericKeypadHost(
                     enabled = generalConfig.useCustomNumericKeypad
                 ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    AppShell(
-                        currentDestination = currentDestination,
-                        showBottomBar = showBottomBar,
-                        destinations = currentNavDestinations,
-                        showNavLabels = generalConfig.showNavLabels,
-                        isFloatingNavBar = generalConfig.floatingNavBar,
-                        onDestinationSelected = { destination ->
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .animatedBackdropBlur(shellBlurRadius)
+                    ) {
+                        AppShell(
+                            currentDestination = currentDestination,
+                            showBottomBar = showBottomBar,
+                            destinations = currentNavDestinations,
+                            showNavLabels = generalConfig.showNavLabels,
+                            isFloatingNavBar = generalConfig.floatingNavBar,
+                            onDestinationSelected = { destination ->
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
                             }
+                        ) { padding ->
+                            NavGraph(
+                                navController = navController,
+                                innerPadding = padding,
+                                topLevelRoutes = topLevelRoutes,
+                                onDashboardLoadingChanged = { loading ->
+                                    if (!loading) {
+                                        isInitialLoading = false
+                                    }
+                                },
+                                pendingQuickAddMode = pendingQuickAddMode,
+                                onConsumeQuickAddMode = { pendingQuickAddMode = null }
+                            )
                         }
-                    ) { padding ->
-                        NavGraph(
-                            navController = navController,
-                            innerPadding = padding,
-                            onDashboardLoadingChanged = { loading ->
-                                if (!loading) {
-                                    isInitialLoading = false
-                                }
-                            },
-                            pendingQuickAddMode = pendingQuickAddMode,
-                            onConsumeQuickAddMode = { pendingQuickAddMode = null }
-                        )
                     }
 
                     // Keep a solid background cover for the brief moment DataStore loads
@@ -321,7 +345,6 @@ class MainActivity : FragmentActivity() {
                     }
 
                     // Update-only What's New bottom sheet (always gated behind Biometric Lock)
-                    val changelogDecision = launchDecision as? LaunchGateDecision.ShowChangelog
                     if (!isLocked && changelogDecision != null) {
                         WhatsNewBottomSheet(
                             releases = changelogDecision.releases,
@@ -348,6 +371,7 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                     )
+                }
                 }
                 }
             }

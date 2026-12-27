@@ -1,8 +1,13 @@
 package com.varsel.expensetracker.security
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.varsel.expensetracker.ui.motion.AppMotion
 
 @Composable
 fun BiometricLockOverlay(
@@ -26,25 +32,45 @@ fun BiometricLockOverlay(
     onUnlockRequest: () -> Unit,
     errorMessage: String? = null
 ) {
+    val scrimAlpha = if (AppMotion.supportsBackdropBlur) 0.72f else 0.96f
+
     AnimatedVisibility(
         visible = isLocked,
-        enter = fadeIn(),
-        exit = fadeOut()
+        enter = fadeIn(tween(220, easing = AppMotion.EmphasizedDecelerate)),
+        exit = fadeOut(tween(180, easing = AppMotion.EmphasizedAccelerate))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.98f))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = scrimAlpha))
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
             Card(
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                        alpha = if (AppMotion.supportsBackdropBlur) 0.95f else 1f
+                    )
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
                 modifier = Modifier
+                    .animateEnterExit(
+                        enter = slideInVertically(
+                            animationSpec = tween(260, easing = AppMotion.EmphasizedDecelerate),
+                            initialOffsetY = { it / 8 }
+                        ) + scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = tween(260, easing = AppMotion.EmphasizedDecelerate)
+                        ),
+                        exit = slideOutVertically(
+                            animationSpec = tween(160, easing = AppMotion.EmphasizedAccelerate),
+                            targetOffsetY = { it / 12 }
+                        ) + scaleOut(
+                            targetScale = 0.96f,
+                            animationSpec = tween(160, easing = AppMotion.EmphasizedAccelerate)
+                        )
+                    )
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {

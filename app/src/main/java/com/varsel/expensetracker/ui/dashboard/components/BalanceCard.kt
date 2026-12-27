@@ -28,8 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.drawscope.clipRect
 import com.varsel.expensetracker.ui.components.rememberClickBounceScale
 import com.varsel.expensetracker.ui.model.BalanceSummaryUiModel
+import com.varsel.expensetracker.ui.motion.AppMotion
+import com.varsel.expensetracker.ui.motion.rememberAnimatedDouble
+import com.varsel.expensetracker.ui.motion.rememberAnimatedProgress
 import com.varsel.expensetracker.ui.theme.ExpenseRed
 import com.varsel.expensetracker.ui.theme.IncomeGreen
 import com.varsel.expensetracker.ui.theme.isDark
@@ -121,8 +125,9 @@ fun BalanceCard(
                 verticalAlignment = Alignment.Bottom
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    val animatedTotalBalance = rememberAnimatedDouble(summary.totalBalance)
                     Text(
-                        text = if (isBalanceHidden) "₹ ••••••••" else "₹%,.2f".format(summary.totalBalance),
+                        text = if (isBalanceHidden) "₹ ••••••••" else "₹%,.2f".format(animatedTotalBalance),
                         style = MaterialTheme.typography.headlineLarge.copy(
                             fontSize = 36.sp,
                             lineHeight = 42.sp,
@@ -254,6 +259,11 @@ private fun FintechSparkline(
     strokeColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val drawProgress = rememberAnimatedProgress(
+        targetValue = 1f,
+        durationMillis = 650,
+        initialValue = 0f
+    )
     val gradientBrush = Brush.verticalGradient(
         colors = listOf(
             strokeColor.copy(alpha = 0.22f),
@@ -302,18 +312,23 @@ private fun FintechSparkline(
             close()
         }
 
-        drawPath(fillPath, brush = gradientBrush)
-        drawPath(
-            path,
-            color = strokeColor,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-        )
+        clipRect(right = width * drawProgress) {
+            drawPath(fillPath, brush = gradientBrush)
+            drawPath(
+                path,
+                color = strokeColor,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
 
-        drawCircle(
-            color = strokeColor,
-            radius = 2.8.dp.toPx(),
-            center = points.last()
-        )
+        if (drawProgress > 0.85f) {
+            val dotScale = ((drawProgress - 0.85f) / 0.15f).coerceIn(0f, 1f)
+            drawCircle(
+                color = strokeColor,
+                radius = 2.8.dp.toPx() * dotScale,
+                center = points.last()
+            )
+        }
     }
 }
 
@@ -376,8 +391,9 @@ private fun InlineCashflowMetric(
             }
         }
 
+        val animatedAmount = rememberAnimatedDouble(amount)
         Text(
-            text = if (isBalanceHidden) "₹ ••••" else "₹%,.2f".format(amount),
+            text = if (isBalanceHidden) "₹ ••••" else "₹%,.2f".format(animatedAmount),
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.4).sp,

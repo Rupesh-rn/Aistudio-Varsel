@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.BuildConfig
+import com.varsel.expensetracker.ui.motion.RegisterBackdropBlur
 import com.varsel.expensetracker.util.launch.ChangeType
 import com.varsel.expensetracker.util.launch.ChangelogItem
 import com.varsel.expensetracker.util.launch.ChangelogRelease
@@ -53,6 +54,7 @@ fun WhatsNewBottomSheet(
     onDismiss: () -> Unit,
     isHistoryMode: Boolean = false
 ) {
+    RegisterBackdropBlur()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val latestVersionName = releases.firstOrNull()?.versionName ?: BuildConfig.VERSION_NAME
     val title = if (isHistoryMode) "Changelog" else "What's New"
