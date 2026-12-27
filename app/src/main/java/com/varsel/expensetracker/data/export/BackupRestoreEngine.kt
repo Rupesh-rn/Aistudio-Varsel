@@ -81,6 +81,7 @@ class BackupRestoreEngine @Inject constructor(
                 putOpt("bankName", t.bankName)
                 putOpt("rawDescription", t.rawDescription)
                 putOpt("notes", t.notes)
+                putOpt("statementSnapshotId", t.statementSnapshotId)
             }
             txArray.put(obj)
         }
@@ -431,7 +432,8 @@ class BackupRestoreEngine @Inject constructor(
                             role = o.optString("role", "NORMAL"),
                             bankName = o.optStringOrNull("bankName"),
                             rawDescription = o.optStringOrNull("rawDescription"),
-                            notes = o.optStringOrNull("notes")
+                            notes = o.optStringOrNull("notes"),
+                            statementSnapshotId = if (o.has("statementSnapshotId") && !o.isNull("statementSnapshotId")) o.getLong("statementSnapshotId") else null
                         )
                     )
                 }

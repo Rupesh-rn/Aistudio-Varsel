@@ -75,6 +75,9 @@ class AutoTransferReconciliationEngine @Inject constructor(
         targetTransactionIds: List<Long>? = null,
         fullHistoricalScan: Boolean = true
     ): Int {
+        // Heal any pre-existing orphaned transferLinkId whose partner leg was deleted earlier
+        // so surviving legs become eligible to auto-link again when a statement is re-imported.
+        statementSnapshotDao.clearOrphanedTransferLinks()
         val snapshots = statementSnapshotDao.getAllSnapshots()
 
         val candidates: List<TransactionEntity> = if (!targetTransactionIds.isNullOrEmpty()) {
@@ -510,6 +513,7 @@ class AutoTransferReconciliationEngine @Inject constructor(
      */
     fun hasTransferIndicators(tx: TransactionEntity): Boolean {
         if (!tx.referenceNumber.isNullOrBlank()) return true
+        if (tx.role == "TRANSFER_OUT" || tx.role == "TRANSFER_IN") return true
         if (tx.category.equals("Transfer", ignoreCase = true)) return true
         val text = listOfNotNull(tx.rawDescription, tx.description).joinToString(" ")
         if (text.isBlank()) return false

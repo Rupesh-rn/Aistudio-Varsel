@@ -39,10 +39,10 @@ object AppMotion {
     const val FADE_THROUGH_IN_MS = 500
     const val FADE_THROUGH_DELAY_MS = 0
 
-    const val SHARED_AXIS_ENTER_MS = 500
-    const val SHARED_AXIS_EXIT_MS = 500
-    const val SHARED_AXIS_FADE_IN_MS = 500
-    const val SHARED_AXIS_FADE_OUT_MS = 500
+    const val SHARED_AXIS_ENTER_MS = 350
+    const val SHARED_AXIS_EXIT_MS = 350
+    const val SHARED_AXIS_FADE_IN_MS = 350
+    const val SHARED_AXIS_FADE_OUT_MS = 350
     const val SHARED_AXIS_SLIDE_FRACTION = 0.08f
 
     const val BACKDROP_BLUR_MS = 240
