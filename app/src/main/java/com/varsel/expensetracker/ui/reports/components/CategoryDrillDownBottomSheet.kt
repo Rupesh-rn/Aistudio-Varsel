@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
@@ -91,7 +92,7 @@ fun CategoryDrillDownBottomSheet(
     onResetPayee: () -> Unit = {},
     onAssignUnrecognizedPayee: (transactionId: Long, payeeName: String, type: PayeeType, saveRule: Boolean) -> Unit = { _, _, _, _ -> }
 ) {
-    RegisterBackdropBlur()
+    RegisterBackdropBlur(active = sheetState.targetValue != SheetValue.Hidden)
     var showRenameDialog by remember { mutableStateOf(false) }
     var showMergeSheet by remember { mutableStateOf(false) }
     var itemToAssign by remember { mutableStateOf<CategoryDrillDownItem?>(null) }
