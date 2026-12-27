@@ -14,7 +14,7 @@ class FieldInterpreter @Inject constructor() {
         Regex(".+@.+", RegexOption.IGNORE_CASE)
 
     private val referenceRegex =
-        Regex("^(?:\\d{10,18}|(?=[A-Za-z0-9]*\\d)[A-Za-z0-9]{10,22})$")
+        Regex("^(?:\\d{10,18}|(?=[A-Za-z0-9]*\\d)[A-Za-z0-9]{10,40})$")
 
     private val paymentChannels = setOf(
         "UPI",
@@ -200,9 +200,13 @@ class FieldInterpreter @Inject constructor() {
     ): Boolean {
         val text = value.uppercase().trim()
 
+        if (Regex("^BRANCH\\s*:").containsMatchIn(text)) {
+            return true
+        }
+
         val metadata = listOf(
-            "BRANCH",
             "ATM SERVICE BRANCH",
+            "ATMSERVICE BRANCH",
             "ACCOUNT NO",
             "ACCOUNT NUMBER",
             "CUSTOMER ID",

@@ -11,7 +11,10 @@ import com.varsel.expensetracker.domain.engine.BudgetRuleCalculator
 import com.varsel.expensetracker.domain.engine.CategoryExpenseInput
 import com.varsel.expensetracker.domain.engine.FinancialEventStatusCalculator
 import com.varsel.expensetracker.domain.engine.InsightsSummary
+import com.varsel.expensetracker.domain.engine.MerchantPayeeEngine
 import com.varsel.expensetracker.domain.engine.MonthlySplitTrendPoint
+import com.varsel.expensetracker.domain.engine.PayeeFilter
+import com.varsel.expensetracker.domain.engine.PayeeSummary
 import com.varsel.expensetracker.domain.model.FinancialEventStatusFilter
 import com.varsel.expensetracker.domain.model.SpendingBucket
 import com.varsel.expensetracker.domain.model.Transaction
@@ -112,6 +115,8 @@ class ReportsViewModel @Inject constructor(
         const val KEY_COMPARISON_MODE = "reports_comparison_mode"
         const val KEY_EVENT_STATUS_FILTER = "reports_event_status_filter"
         const val KEY_INSIGHTS_TREND_WINDOW = "reports_insights_trend_window"
+        const val KEY_BREAKDOWN_LENS = "reports_breakdown_lens"
+        const val KEY_PAYEE_FILTER = "reports_payee_filter"
     }
 
     private val initialPeriodFilter: PeriodFilter =
@@ -190,6 +195,16 @@ class ReportsViewModel @Inject constructor(
             runCatching { ComparisonWindow.valueOf(name) }.getOrNull()
         } ?: ComparisonWindow.THREE_MONTHS
 
+    private val initialBreakdownLens: BreakdownLens =
+        savedStateHandle.get<String>(KEY_BREAKDOWN_LENS)?.let { name ->
+            runCatching { BreakdownLens.valueOf(name) }.getOrNull()
+        } ?: BreakdownLens.CATEGORIES
+
+    private val initialPayeeFilter: PayeeFilter =
+        savedStateHandle.get<String>(KEY_PAYEE_FILTER)?.let { name ->
+            runCatching { PayeeFilter.valueOf(name) }.getOrNull()
+        } ?: PayeeFilter.ALL
+
     private val _uiState = MutableStateFlow(
         ReportsUiState(
             isLoading = true,
@@ -205,7 +220,9 @@ class ReportsViewModel @Inject constructor(
             comparisonFlow = initialComparisonFlow,
             comparisonMode = initialComparisonMode,
             selectedEventStatusFilter = initialEventStatusFilter,
-            insightsTrendWindow = initialInsightsTrendWindow
+            insightsTrendWindow = initialInsightsTrendWindow,
+            breakdownLens = initialBreakdownLens,
+            selectedPayeeFilter = initialPayeeFilter
         )
     )
 
@@ -244,6 +261,53 @@ class ReportsViewModel @Inject constructor(
     fun selectEventStatusFilter(filter: FinancialEventStatusFilter) {
         savedStateHandle[KEY_EVENT_STATUS_FILTER] = filter.name
         _uiState.value = _uiState.value.copy(selectedEventStatusFilter = filter)
+    }
+
+    fun selectBreakdownLens(lens: BreakdownLens) {
+        savedStateHandle[KEY_BREAKDOWN_LENS] = lens.name
+        _uiState.value = _uiState.value.copy(breakdownLens = lens)
+    }
+
+    fun selectPayeeFilter(filter: PayeeFilter) {
+        savedStateHandle[KEY_PAYEE_FILTER] = filter.name
+        _uiState.value = _uiState.value.copy(selectedPayeeFilter = filter)
+    }
+
+    fun openPayeeDrillDown(
+        payee: PayeeSummary,
+        flow: ReportsFlow = _uiState.value.selectedFlow
+    ) {
+        val state = _uiState.value
+        val idSet = payee.transactionIds.toSet()
+        val matchingItems = latestTransactions
+            .filter { it.id in idSet }
+            .sortedByDescending { it.dateTimestamp }
+            .map { tx ->
+                CategoryDrillDownItem(
+                    transactionId = tx.id,
+                    description = tx.description,
+                    category = tx.category,
+                    dateTimestamp = tx.dateTimestamp,
+                    amount = tx.amount,
+                    isExpense = flow == ReportsFlow.EXPENSES,
+                    accountLast4 = tx.accountLast4,
+                    month = Instant.ofEpochMilli(tx.dateTimestamp).atZone(zoneId).let { YearMonth.from(it) }
+                )
+            }
+
+        _uiState.value = state.copy(
+            drillDownState = CategoryDrillDownState(
+                isVisible = true,
+                categoryName = payee.displayName,
+                flow = flow,
+                totalCategoryAmount = payee.totalAmount,
+                percentOfTotal = payee.sharePercent,
+                periodLabel = state.formattedPeriodLabel,
+                month = state.selectedMonth,
+                items = matchingItems,
+                trendText = payee.unmaskedVpa ?: "${payee.transactionCount} transaction${if (payee.transactionCount == 1) "" else "s"}"
+            )
+        )
     }
 
     fun selectComparisonWindow(window: ComparisonWindow) {
@@ -1264,6 +1328,13 @@ val financialEvents =
                 categoryByName = categoryByName
             )
 
+            val expensePayeeBreakdown = MerchantPayeeEngine.summarize(
+                filteredTransactions.filter { it.type == TransactionType.EXPENSE }
+            )
+            val incomePayeeBreakdown = MerchantPayeeEngine.summarize(
+                filteredTransactions.filter { it.type == TransactionType.INCOME }
+            )
+
             _uiState.value =
                 state.copy(
                     isLoading = false,
@@ -1283,7 +1354,11 @@ val financialEvents =
                     insightsSummary =
                         insightsSummary,
                     insightsTrendPoints =
-                        insightsTrendPoints
+                        insightsTrendPoints,
+                    expensePayeeBreakdown =
+                        expensePayeeBreakdown,
+                    incomePayeeBreakdown =
+                        incomePayeeBreakdown
                 )
 
         } catch (c: CancellationException) {

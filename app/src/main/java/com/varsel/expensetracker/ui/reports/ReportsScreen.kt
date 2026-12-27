@@ -1,5 +1,10 @@
 package com.varsel.expensetracker.ui.reports
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.varsel.expensetracker.domain.engine.PayeeFilter
+import com.varsel.expensetracker.domain.engine.PayeeSummary
 import com.varsel.expensetracker.domain.model.FinancialEventStatusFilter
 import com.varsel.expensetracker.ui.navigation.LocalFloatingNavPadding
 import com.varsel.expensetracker.ui.reports.components.CategoryComparisonView
@@ -33,6 +40,7 @@ import com.varsel.expensetracker.ui.reports.components.IncomeCategoryChart
 import com.varsel.expensetracker.ui.reports.components.IncomeCategoryList
 import com.varsel.expensetracker.ui.reports.components.MoneyFlowCard
 import com.varsel.expensetracker.ui.reports.components.NetCashFlowCard
+import com.varsel.expensetracker.ui.reports.components.PayeeBreakdownSection
 import com.varsel.expensetracker.ui.reports.components.ReportFilterSheet
 import com.varsel.expensetracker.ui.reports.components.ReportsHeader
 import com.varsel.expensetracker.ui.reports.components.ReportsStickyControls
@@ -201,6 +209,16 @@ fun ReportsScreen(
         onReassignCategoryBucket =
             viewModel::reassignCategoryBucket,
 
+        onBreakdownLensSelected =
+            viewModel::selectBreakdownLens,
+
+        onPayeeFilterSelected =
+            viewModel::selectPayeeFilter,
+
+        onPayeeClick = { payee ->
+            viewModel.openPayeeDrillDown(payee, uiState.selectedFlow)
+        },
+
         onRetry =
             viewModel::retry
     )
@@ -298,6 +316,9 @@ private fun ReportsScreenContent(
     onEventStatusFilterSelected: (FinancialEventStatusFilter) -> Unit,
     onInsightsTrendWindowSelected: (ComparisonWindow) -> Unit,
     onReassignCategoryBucket: (String, SpendingBucket) -> Unit,
+    onBreakdownLensSelected: (BreakdownLens) -> Unit,
+    onPayeeFilterSelected: (PayeeFilter) -> Unit,
+    onPayeeClick: (PayeeSummary) -> Unit,
     onRetry: () -> Unit = {}
 ) {
     Box(
@@ -411,58 +432,82 @@ private fun ReportsScreenContent(
 
                                 MoneyFlowCard(
                                     selectedFlow = uiState.selectedFlow,
-                                    onFlowSelected = onFlowSelected
+                                    onFlowSelected = onFlowSelected,
+                                    selectedLens = uiState.breakdownLens,
+                                    onLensSelected = onBreakdownLensSelected
                                 ) {
-                                    when (uiState.selectedFlow) {
-                                        ReportsFlow.EXPENSES -> {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                                            ) {
-                                                ExpenseCategoryChart(
-                                                    categories = uiState.expenseCategories,
-                                                    selectedCategory = uiState.selectedExpenseCategory,
-                                                    selectedCategories = uiState.selectedExpenseCategories,
-                                                    isSelectionMode = uiState.isExpenseSelectionMode,
-                                                    onCategoryClick = onExpenseCategorySelected,
-                                                    onClearSelection = onClearExpenseCategorySelection
-                                                )
-
-                                                ExpenseCategorySelectionSummary(
-                                                    isVisible = uiState.isExpenseSelectionMode,
-                                                    selectedCategories = uiState.selectedExpenseCategories,
-                                                    totalCategoriesCount = uiState.expenseCategories.count { it.totalAmount > 0.0 },
-                                                    onRemoveCategory = onRemoveSelectedExpenseCategory,
-                                                    onSelectAll = onSelectAllExpenseCategories,
-                                                    onClearAll = onClearExpenseCategorySelection
-                                                )
-
-                                                ExpenseCategoryList(
-                                                    categories = uiState.expenseCategories,
-                                                    selectedCategory = uiState.selectedExpenseCategory,
-                                                    selectedCategories = uiState.selectedExpenseCategories,
-                                                    isSelectionMode = uiState.isExpenseSelectionMode,
-                                                    onToggleSelectionMode = onToggleExpenseSelectionMode,
-                                                    onCategorySelected = onExpenseCategorySelected,
-                                                    onCategoryLongPress = onExpenseCategoryLongPress
+                                    AnimatedContent(
+                                        targetState = uiState.breakdownLens to uiState.selectedFlow,
+                                        transitionSpec = {
+                                            fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                                        },
+                                        label = "breakdown_lens_content"
+                                    ) { (lens, flow) ->
+                                        when {
+                                            lens == BreakdownLens.PAYEES -> {
+                                                PayeeBreakdownSection(
+                                                    breakdown = if (flow == ReportsFlow.EXPENSES) {
+                                                        uiState.expensePayeeBreakdown
+                                                    } else {
+                                                        uiState.incomePayeeBreakdown
+                                                    },
+                                                    selectedFilter = uiState.selectedPayeeFilter,
+                                                    onFilterSelected = onPayeeFilterSelected,
+                                                    onPayeeClick = onPayeeClick,
+                                                    isIncome = flow == ReportsFlow.INCOME
                                                 )
                                             }
-                                        }
 
-                                        ReportsFlow.INCOME -> {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                                            ) {
-                                                IncomeCategoryChart(
-                                                    categories = uiState.incomeCategories,
-                                                    selectedCategory = uiState.selectedIncomeCategory,
-                                                    onCategoryClick = onIncomeCategorySelected
-                                                )
+                                            flow == ReportsFlow.EXPENSES -> {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                                ) {
+                                                    ExpenseCategoryChart(
+                                                        categories = uiState.expenseCategories,
+                                                        selectedCategory = uiState.selectedExpenseCategory,
+                                                        selectedCategories = uiState.selectedExpenseCategories,
+                                                        isSelectionMode = uiState.isExpenseSelectionMode,
+                                                        onCategoryClick = onExpenseCategorySelected,
+                                                        onClearSelection = onClearExpenseCategorySelection
+                                                    )
 
-                                                IncomeCategoryList(
-                                                    categories = uiState.incomeCategories,
-                                                    selectedCategory = uiState.selectedIncomeCategory,
-                                                    onCategorySelected = onIncomeCategorySelected
-                                                )
+                                                    ExpenseCategorySelectionSummary(
+                                                        isVisible = uiState.isExpenseSelectionMode,
+                                                        selectedCategories = uiState.selectedExpenseCategories,
+                                                        totalCategoriesCount = uiState.expenseCategories.count { it.totalAmount > 0.0 },
+                                                        onRemoveCategory = onRemoveSelectedExpenseCategory,
+                                                        onSelectAll = onSelectAllExpenseCategories,
+                                                        onClearAll = onClearExpenseCategorySelection
+                                                    )
+
+                                                    ExpenseCategoryList(
+                                                        categories = uiState.expenseCategories,
+                                                        selectedCategory = uiState.selectedExpenseCategory,
+                                                        selectedCategories = uiState.selectedExpenseCategories,
+                                                        isSelectionMode = uiState.isExpenseSelectionMode,
+                                                        onToggleSelectionMode = onToggleExpenseSelectionMode,
+                                                        onCategorySelected = onExpenseCategorySelected,
+                                                        onCategoryLongPress = onExpenseCategoryLongPress
+                                                    )
+                                                }
+                                            }
+
+                                            else -> {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                                ) {
+                                                    IncomeCategoryChart(
+                                                        categories = uiState.incomeCategories,
+                                                        selectedCategory = uiState.selectedIncomeCategory,
+                                                        onCategoryClick = onIncomeCategorySelected
+                                                    )
+
+                                                    IncomeCategoryList(
+                                                        categories = uiState.incomeCategories,
+                                                        selectedCategory = uiState.selectedIncomeCategory,
+                                                        onCategorySelected = onIncomeCategorySelected
+                                                    )
+                                                }
                                             }
                                         }
                                     }
