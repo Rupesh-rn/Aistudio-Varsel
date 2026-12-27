@@ -4,6 +4,7 @@ import com.varsel.expensetracker.domain.engine.InsightsSummary
 import com.varsel.expensetracker.domain.engine.MonthlySplitTrendPoint
 import com.varsel.expensetracker.domain.engine.PayeeBreakdownResult
 import com.varsel.expensetracker.domain.engine.PayeeFilter
+import com.varsel.expensetracker.domain.engine.PayeeOverrides
 import com.varsel.expensetracker.domain.model.FinancialEventStatusFilter
 import com.varsel.expensetracker.domain.model.FinancialEventStatusSummary
 import com.varsel.expensetracker.util.AppError
@@ -217,7 +218,12 @@ val customEndDate: LocalDate = LocalDate.now(),
     /**
      * Grouped Top Payers / Sources for Income in the active period/account filter.
      */
-    val incomePayeeBreakdown: PayeeBreakdownResult = PayeeBreakdownResult()
+    val incomePayeeBreakdown: PayeeBreakdownResult = PayeeBreakdownResult(),
+
+    /**
+     * One-shot snackbar feedback (with optional Undo snapshot) after payee edits.
+     */
+    val payeeFeedback: PayeeFeedback? = null
 ) {
 
     /**
@@ -627,5 +633,16 @@ data class InsightsFeedback(
     val categoryName: String? = null,
     val previousExplicitBucket: String? = null,
     val createdCategoryId: Long? = null
+)
+
+/**
+ * Feedback emitted after renaming, merging, reclassifying, or naming an unrecognized payee.
+ */
+data class PayeeFeedback(
+    val id: Long = System.currentTimeMillis(),
+    val message: String,
+    val previousOverrides: PayeeOverrides? = null,
+    val updatedTransactionId: Long? = null,
+    val previousTransactionDescription: String? = null
 )
 

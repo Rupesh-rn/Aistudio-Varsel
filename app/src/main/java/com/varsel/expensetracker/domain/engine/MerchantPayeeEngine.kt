@@ -33,8 +33,28 @@ data class PayeeSummary(
     val averageAmount: Double,
     val sharePercent: Double,
     val transactionIds: List<Long>,
-    val unmaskedVpa: String? = null
+    val unmaskedVpa: String? = null,
+    val sourceKeys: Set<String> = emptySet(),
+    val isRenamedOrMerged: Boolean = false,
+    val isTypeOverridden: Boolean = false
 )
+
+/**
+ * User-controlled overrides for payee naming, merging, and Merchant/Person classification.
+ *
+ * - [displayNameAliases]: maps lowercase source key (unmasked VPA, normalized payee name, or
+ *   normalized raw narration pattern) -> canonical display name. Mapping two keys to the same
+ *   display name automatically merges them via union-find.
+ * - [typeOverrides]: maps lowercase canonical key, normalized display name, or source key ->
+ *   [PayeeType.MERCHANT] or [PayeeType.PERSON].
+ */
+data class PayeeOverrides(
+    val displayNameAliases: Map<String, String> = emptyMap(),
+    val typeOverrides: Map<String, PayeeType> = emptyMap()
+) {
+    val isEmpty: Boolean
+        get() = displayNameAliases.isEmpty() && typeOverrides.isEmpty()
+}
 
 data class PayeeBreakdownResult(
     val payees: List<PayeeSummary> = emptyList(),
@@ -246,7 +266,8 @@ object MerchantPayeeEngine {
      * standalone merge keys so two distinct people never collide.
      */
     fun summarize(
-        transactions: List<Transaction>
+        transactions: List<Transaction>,
+        overrides: PayeeOverrides = PayeeOverrides()
     ): PayeeBreakdownResult {
         val eligible = transactions.filter { !it.isTransfer && it.amount > 0.0 }
         if (eligible.isEmpty()) {
@@ -254,10 +275,91 @@ object MerchantPayeeEngine {
         }
 
         val totalAmount = eligible.sumOf { it.amount }
-        val extractedList = eligible.map { it to extract(it) }
+        val aliasMap = if (overrides.displayNameAliases.isEmpty()) {
+            emptyMap()
+        } else {
+            overrides.displayNameAliases.entries.associate { (k, v) ->
+                k.trim().lowercase(Locale.ENGLISH) to v.trim()
+            }
+        }
+        val typeMap = if (overrides.typeOverrides.isEmpty()) {
+            emptyMap()
+        } else {
+            overrides.typeOverrides.entries.associate { (k, v) ->
+                k.trim().lowercase(Locale.ENGLISH) to v
+            }
+        }
 
-        val recognized = extractedList.filter { it.second.type != PayeeType.UNRECOGNIZED }
-        val unrecognizedItems = extractedList.filter { it.second.type == PayeeType.UNRECOGNIZED }
+        data class ResolvedEntry(
+            val transaction: Transaction,
+            val extracted: ExtractedPayee,
+            val itemSourceKeys: Set<String>,
+            val aliasApplied: Boolean,
+            val explicitType: PayeeType?
+        )
+
+        val resolvedList = eligible.map { tx ->
+            val base = extract(tx)
+            val vpaKey = base.unmaskedVpa?.trim()?.lowercase(Locale.ENGLISH)?.takeIf { it.isNotBlank() }
+            val normKey = base.normalizedKey.trim().lowercase(Locale.ENGLISH).takeIf { it.isNotBlank() }
+            val rawNorm = tx.rawDescription?.let { normalizeKey(it) }?.takeIf { it.isNotBlank() }
+            val descNorm = normalizeKey(tx.description).takeIf { it.isNotBlank() }
+
+            val candidateKeys = buildList {
+                if (vpaKey != null) add(vpaKey)
+                if (normKey != null) add(normKey)
+                if (rawNorm != null) add(rawNorm)
+                if (descNorm != null) add(descNorm)
+            }.distinct()
+
+            val aliasedName = candidateKeys.firstNotNullOfOrNull { key ->
+                aliasMap[key]?.takeIf { it.isNotBlank() }
+            }
+
+            val finalExtracted = if (aliasedName != null) {
+                val aliasedNorm = normalizeKey(aliasedName)
+                val baseType = if (base.type == PayeeType.UNRECOGNIZED) {
+                    PayeeType.MERCHANT
+                } else {
+                    base.type
+                }
+                base.copy(
+                    displayName = aliasedName,
+                    normalizedKey = aliasedNorm.ifBlank { aliasedName.lowercase(Locale.ENGLISH) },
+                    type = baseType,
+                    isStructured = true
+                )
+            } else {
+                base
+            }
+
+            val finalNormKey = finalExtracted.normalizedKey.trim().lowercase(Locale.ENGLISH).takeIf { it.isNotBlank() }
+            val itemSourceKeys = buildSet {
+                if (vpaKey != null) add(vpaKey)
+                if (normKey != null) add(normKey)
+                if (finalNormKey != null) add(finalNormKey)
+                if (base.type == PayeeType.UNRECOGNIZED) {
+                    if (rawNorm != null) add(rawNorm)
+                    if (descNorm != null) add(descNorm)
+                }
+            }
+
+            val explicitType = (listOfNotNull(vpaKey, finalNormKey, normKey, rawNorm, descNorm))
+                .firstNotNullOfOrNull { key ->
+                    typeMap[key]?.takeIf { it == PayeeType.MERCHANT || it == PayeeType.PERSON }
+                }
+
+            ResolvedEntry(
+                transaction = tx,
+                extracted = finalExtracted,
+                itemSourceKeys = itemSourceKeys,
+                aliasApplied = aliasedName != null,
+                explicitType = explicitType
+            )
+        }
+
+        val recognized = resolvedList.filter { it.extracted.type != PayeeType.UNRECOGNIZED }
+        val unrecognizedItems = resolvedList.filter { it.extracted.type == PayeeType.UNRECOGNIZED }
 
         val summaries = if (recognized.isEmpty()) {
             emptyList()
@@ -284,7 +386,7 @@ object MerchantPayeeEngine {
             val firstByName = mutableMapOf<String, Int>()
 
             for (i in 0 until n) {
-                val info = recognized[i].second
+                val info = recognized[i].extracted
                 val vpa = info.unmaskedVpa?.lowercase(Locale.ENGLISH)
                 if (!vpa.isNullOrBlank()) {
                     val prev = firstByVpa.putIfAbsent(vpa, i)
@@ -300,38 +402,50 @@ object MerchantPayeeEngine {
 
             clusters.map { indices ->
                 val entries = indices.map { recognized[it] }
-                val amountSum = entries.sumOf { it.first.amount }
+                val amountSum = entries.sumOf { it.transaction.amount }
                 val count = entries.size
                 val avg = if (count > 0) amountSum / count else 0.0
                 val share = if (totalAmount > 0.0) (amountSum / totalAmount) * 100.0 else 0.0
 
-                // Prefer the cleanest, most common display name (structured / brand names win)
-                val bestDisplay = entries
-                    .groupingBy { it.second.displayName }
+                // Prefer user-aliased display names, then the cleanest, most common name.
+                val aliasedDisplay = entries
+                    .filter { it.aliasApplied }
+                    .groupingBy { it.extracted.displayName }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key
+
+                val bestDisplay = aliasedDisplay ?: entries
+                    .groupingBy { it.extracted.displayName }
                     .eachCount()
                     .entries
                     .sortedWith(
                         compareByDescending<Map.Entry<String, Int>> { it.value }
-                            .thenByDescending { e -> entries.any { it.second.displayName == e.key && it.second.isStructured } }
+                            .thenByDescending { e -> entries.any { it.extracted.displayName == e.key && it.extracted.isStructured } }
                             .thenByDescending { it.key.length }
                     )
                     .first().key
 
-                val clusterType = if (entries.any { it.second.type == PayeeType.MERCHANT }) {
+                val allSourceKeys = entries.flatMap { it.itemSourceKeys }.toSet()
+                val bestDisplayNorm = normalizeKey(bestDisplay)
+                val clusterExplicitType = typeMap[bestDisplayNorm]
+                    ?: entries.firstNotNullOfOrNull { it.explicitType }
+
+                val clusterType = clusterExplicitType ?: if (entries.any { it.extracted.type == PayeeType.MERCHANT }) {
                     PayeeType.MERCHANT
                 } else {
                     PayeeType.PERSON
                 }
 
                 val primaryCategory = entries
-                    .groupingBy { it.first.category.ifBlank { "Uncategorized" } }
+                    .groupingBy { it.transaction.category.ifBlank { "Uncategorized" } }
                     .eachCount()
                     .maxByOrNull { it.value }
                     ?.key ?: "Uncategorized"
 
-                val unmaskedVpa = entries.firstNotNullOfOrNull { it.second.unmaskedVpa }
+                val unmaskedVpa = entries.firstNotNullOfOrNull { it.extracted.unmaskedVpa }
                 val canonicalKey = unmaskedVpa?.lowercase(Locale.ENGLISH)
-                    ?: entries.first().second.normalizedKey
+                    ?: entries.first().extracted.normalizedKey
 
                 PayeeSummary(
                     key = canonicalKey,
@@ -342,8 +456,11 @@ object MerchantPayeeEngine {
                     transactionCount = count,
                     averageAmount = avg,
                     sharePercent = share,
-                    transactionIds = entries.map { it.first.id },
-                    unmaskedVpa = unmaskedVpa
+                    transactionIds = entries.map { it.transaction.id },
+                    unmaskedVpa = unmaskedVpa,
+                    sourceKeys = allSourceKeys + canonicalKey,
+                    isRenamedOrMerged = entries.any { it.aliasApplied },
+                    isTypeOverridden = clusterExplicitType != null
                 )
             }.sortedWith(
                 compareByDescending<PayeeSummary> { it.totalAmount }
@@ -353,7 +470,7 @@ object MerchantPayeeEngine {
         }
 
         val unrecognizedSummary = if (unrecognizedItems.isNotEmpty()) {
-            val amountSum = unrecognizedItems.sumOf { it.first.amount }
+            val amountSum = unrecognizedItems.sumOf { it.transaction.amount }
             val count = unrecognizedItems.size
             PayeeSummary(
                 key = "__unrecognized__",
@@ -364,7 +481,7 @@ object MerchantPayeeEngine {
                 transactionCount = count,
                 averageAmount = amountSum / count,
                 sharePercent = if (totalAmount > 0.0) (amountSum / totalAmount) * 100.0 else 0.0,
-                transactionIds = unrecognizedItems.map { it.first.id }
+                transactionIds = unrecognizedItems.map { it.transaction.id }
             )
         } else {
             null

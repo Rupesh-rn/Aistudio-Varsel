@@ -1,5 +1,6 @@
 package com.varsel.expensetracker.ui.reports
 
+import com.varsel.expensetracker.domain.engine.PayeeType
 import java.time.YearMonth
 
 /**
@@ -16,11 +17,12 @@ data class CategoryDrillDownItem(
     val isEventAllocation: Boolean = false,
     val eventName: String? = null,
     val eventLinkId: String? = null,
-    val month: YearMonth = YearMonth.now()
+    val month: YearMonth = YearMonth.now(),
+    val rawDescription: String? = null
 )
 
 /**
- * State for the Category Drill-Down bottom sheet.
+ * State for the Category / Payee Drill-Down bottom sheet.
  */
 data class CategoryDrillDownState(
     val isVisible: Boolean = false,
@@ -35,7 +37,14 @@ data class CategoryDrillDownState(
     val isComparisonMode: Boolean = false,
     val selectedMonthFilter: YearMonth? = null,
     val comparisonMonths: List<YearMonth> = emptyList(),
-    val trendText: String? = null
+    val trendText: String? = null,
+    val isPayeeMode: Boolean = false,
+    val isUnrecognizedPayee: Boolean = false,
+    val payeeKey: String = "",
+    val payeeSourceKeys: Set<String> = emptySet(),
+    val payeeType: PayeeType = PayeeType.MERCHANT,
+    val payeeUnmaskedVpa: String? = null,
+    val isPayeeCustomized: Boolean = false
 ) {
     val isSearching: Boolean
         get() = searchQuery.isNotBlank()

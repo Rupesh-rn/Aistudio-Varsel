@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.varsel.expensetracker.data.local.dao.CategoryDao
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.local.entity.FinancialEventAllocationEntity
+import com.varsel.expensetracker.data.preference.PayeeOverrideStore
+import com.varsel.expensetracker.data.repository.CustomRuleRepository
 import com.varsel.expensetracker.data.repository.FinancialEventAllocationRepository
 import com.varsel.expensetracker.domain.engine.BudgetRuleCalculator
 import com.varsel.expensetracker.domain.engine.CategoryExpenseInput
@@ -14,7 +16,9 @@ import com.varsel.expensetracker.domain.engine.InsightsSummary
 import com.varsel.expensetracker.domain.engine.MerchantPayeeEngine
 import com.varsel.expensetracker.domain.engine.MonthlySplitTrendPoint
 import com.varsel.expensetracker.domain.engine.PayeeFilter
+import com.varsel.expensetracker.domain.engine.PayeeOverrides
 import com.varsel.expensetracker.domain.engine.PayeeSummary
+import com.varsel.expensetracker.domain.engine.PayeeType
 import com.varsel.expensetracker.domain.model.FinancialEventStatusFilter
 import com.varsel.expensetracker.domain.model.SpendingBucket
 import com.varsel.expensetracker.domain.model.Transaction
@@ -98,7 +102,9 @@ class ReportsViewModel @Inject constructor(
     private val transactionRepository: TransactionRepository,
     private val transactionLinkGroupRepository: TransactionLinkGroupRepository,
     private val financialEventAllocationRepository: FinancialEventAllocationRepository,
-    private val categoryDao: CategoryDao
+    private val categoryDao: CategoryDao,
+    private val payeePreferences: PayeeOverrideStore,
+    private val customRuleRepository: CustomRuleRepository
 ) : ViewModel() {
 
     companion object {
@@ -245,6 +251,9 @@ class ReportsViewModel @Inject constructor(
     private var latestCategories: List<CategoryEntity> =
         emptyList()
 
+    private var latestPayeeOverrides: PayeeOverrides =
+        PayeeOverrides()
+
     init {
         observeReportData()
     }
@@ -291,7 +300,8 @@ class ReportsViewModel @Inject constructor(
                     amount = tx.amount,
                     isExpense = flow == ReportsFlow.EXPENSES,
                     accountLast4 = tx.accountLast4,
-                    month = Instant.ofEpochMilli(tx.dateTimestamp).atZone(zoneId).let { YearMonth.from(it) }
+                    month = Instant.ofEpochMilli(tx.dateTimestamp).atZone(zoneId).let { YearMonth.from(it) },
+                    rawDescription = tx.rawDescription
                 )
             }
 
@@ -305,9 +315,277 @@ class ReportsViewModel @Inject constructor(
                 periodLabel = state.formattedPeriodLabel,
                 month = state.selectedMonth,
                 items = matchingItems,
-                trendText = payee.unmaskedVpa ?: "${payee.transactionCount} transaction${if (payee.transactionCount == 1) "" else "s"}"
+                trendText = payee.unmaskedVpa ?: "${payee.transactionCount} transaction${if (payee.transactionCount == 1) "" else "s"}",
+                isPayeeMode = true,
+                isUnrecognizedPayee = payee.type == PayeeType.UNRECOGNIZED,
+                payeeKey = payee.key,
+                payeeSourceKeys = payee.sourceKeys,
+                payeeType = payee.type,
+                payeeUnmaskedVpa = payee.unmaskedVpa,
+                isPayeeCustomized = payee.isRenamedOrMerged || payee.isTypeOverridden
             )
         )
+    }
+
+    fun renameActivePayee(
+        newDisplayName: String,
+        saveRule: Boolean = true
+    ) {
+        val drill = _uiState.value.drillDownState
+        if (!drill.isPayeeMode || drill.isUnrecognizedPayee) return
+        val cleaned = newDisplayName.trim()
+        if (cleaned.isBlank()) return
+
+        val previousSnapshot = latestPayeeOverrides
+        val oldName = drill.categoryName
+        val sourceKeys = drill.payeeSourceKeys + drill.payeeKey
+        val primaryPattern = drill.payeeUnmaskedVpa ?: oldName
+        val primaryCategory = drill.items
+            .groupingBy { it.category.ifBlank { "Uncategorized" } }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key ?: "Uncategorized"
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                payeePreferences.renamePayee(
+                    sourceKeys = sourceKeys,
+                    oldDisplayName = oldName,
+                    newDisplayName = cleaned
+                )
+                if (saveRule && primaryPattern.isNotBlank()) {
+                    customRuleRepository.saveRule(
+                        pattern = primaryPattern,
+                        displayDescription = cleaned,
+                        categoryName = primaryCategory
+                    )
+                }
+                _uiState.value = _uiState.value.copy(
+                    drillDownState = _uiState.value.drillDownState.copy(
+                        categoryName = cleaned,
+                        isPayeeCustomized = true
+                    ),
+                    payeeFeedback = PayeeFeedback(
+                        message = "Renamed \"$oldName\" to \"$cleaned\"",
+                        previousOverrides = previousSnapshot
+                    )
+                )
+            } catch (e: Exception) {
+                SafeErrorHandler.handle("ReportsViewModel", e, "Rename Payee")
+                _uiState.value = _uiState.value.copy(
+                    payeeFeedback = PayeeFeedback(message = "Couldn't rename \"$oldName\"")
+                )
+            }
+        }
+    }
+
+    fun mergeActivePayeeInto(target: PayeeSummary) {
+        val drill = _uiState.value.drillDownState
+        if (!drill.isPayeeMode || drill.isUnrecognizedPayee) return
+        if (target.key == drill.payeeKey && target.displayName.equals(drill.categoryName, ignoreCase = true)) return
+
+        val previousSnapshot = latestPayeeOverrides
+        val sourceName = drill.categoryName
+        val sourceKeys = drill.payeeSourceKeys + drill.payeeKey
+        val targetKeys = target.sourceKeys + target.key
+        val primaryPattern = drill.payeeUnmaskedVpa ?: sourceName
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                payeePreferences.mergePayees(
+                    sourceKeys = sourceKeys,
+                    sourceDisplayName = sourceName,
+                    targetDisplayName = target.displayName,
+                    targetKeys = targetKeys
+                )
+                if (primaryPattern.isNotBlank()) {
+                    customRuleRepository.saveRule(
+                        pattern = primaryPattern,
+                        displayDescription = target.displayName,
+                        categoryName = target.primaryCategory
+                    )
+                }
+                _uiState.value = _uiState.value.copy(
+                    drillDownState = _uiState.value.drillDownState.copy(
+                        categoryName = target.displayName,
+                        payeeKey = target.key,
+                        payeeSourceKeys = sourceKeys + targetKeys,
+                        payeeType = target.type,
+                        payeeUnmaskedVpa = target.unmaskedVpa ?: drill.payeeUnmaskedVpa,
+                        isPayeeCustomized = true
+                    ),
+                    payeeFeedback = PayeeFeedback(
+                        message = "Merged \"$sourceName\" into \"${target.displayName}\"",
+                        previousOverrides = previousSnapshot
+                    )
+                )
+            } catch (e: Exception) {
+                SafeErrorHandler.handle("ReportsViewModel", e, "Merge Payees")
+                _uiState.value = _uiState.value.copy(
+                    payeeFeedback = PayeeFeedback(message = "Couldn't merge \"$sourceName\"")
+                )
+            }
+        }
+    }
+
+    fun setActivePayeeType(type: PayeeType) {
+        val drill = _uiState.value.drillDownState
+        if (!drill.isPayeeMode || drill.isUnrecognizedPayee) return
+        if (type != PayeeType.MERCHANT && type != PayeeType.PERSON) return
+        if (drill.payeeType == type) return
+
+        val previousSnapshot = latestPayeeOverrides
+        val keys = drill.payeeSourceKeys + drill.payeeKey
+        val label = if (type == PayeeType.MERCHANT) "Merchant" else "Person"
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                payeePreferences.setPayeeTypeOverride(
+                    keys = keys,
+                    displayName = drill.categoryName,
+                    type = type
+                )
+                _uiState.value = _uiState.value.copy(
+                    drillDownState = _uiState.value.drillDownState.copy(
+                        payeeType = type,
+                        isPayeeCustomized = true
+                    ),
+                    payeeFeedback = PayeeFeedback(
+                        message = "Marked \"${drill.categoryName}\" as $label",
+                        previousOverrides = previousSnapshot
+                    )
+                )
+            } catch (e: Exception) {
+                SafeErrorHandler.handle("ReportsViewModel", e, "Override Payee Type")
+                _uiState.value = _uiState.value.copy(
+                    payeeFeedback = PayeeFeedback(message = "Couldn't update payee type")
+                )
+            }
+        }
+    }
+
+    fun resetActivePayeeOverrides() {
+        val drill = _uiState.value.drillDownState
+        if (!drill.isPayeeMode || drill.isUnrecognizedPayee) return
+
+        val previousSnapshot = latestPayeeOverrides
+        val keys = drill.payeeSourceKeys + drill.payeeKey
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                payeePreferences.clearPayeeOverrides(
+                    keys = keys,
+                    displayName = drill.categoryName
+                )
+                _uiState.value = _uiState.value.copy(
+                    drillDownState = _uiState.value.drillDownState.copy(isVisible = false),
+                    payeeFeedback = PayeeFeedback(
+                        message = "Reset overrides for \"${drill.categoryName}\"",
+                        previousOverrides = previousSnapshot
+                    )
+                )
+            } catch (e: Exception) {
+                SafeErrorHandler.handle("ReportsViewModel", e, "Reset Payee Overrides")
+                _uiState.value = _uiState.value.copy(
+                    payeeFeedback = PayeeFeedback(message = "Couldn't reset payee")
+                )
+            }
+        }
+    }
+
+    fun assignUnrecognizedTransactionPayee(
+        transactionId: Long,
+        payeeName: String,
+        type: PayeeType,
+        saveRule: Boolean
+    ) {
+        val cleanedName = payeeName.trim()
+        if (cleanedName.isBlank()) return
+        val resolvedType = if (type == PayeeType.PERSON) PayeeType.PERSON else PayeeType.MERCHANT
+        val previousSnapshot = latestPayeeOverrides
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val tx = latestTransactions.firstOrNull { it.id == transactionId }
+                    ?: transactionRepository.getTransactionById(transactionId)
+                    ?: return@launch
+                val previousDescription = tx.description
+
+                val rawPattern = tx.rawDescription?.trim().orEmpty().ifBlank { tx.description.trim() }
+                val normalizedPatterns = buildSet {
+                    MerchantPayeeEngine.normalizeKey(rawPattern).takeIf { it.isNotBlank() }?.let { add(it) }
+                    MerchantPayeeEngine.normalizeKey(tx.description).takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+
+                // Persist alias + type so matching raw/noisy entries immediately leave Other / Unrecognized.
+                if (normalizedPatterns.isNotEmpty()) {
+                    payeePreferences.assignPayeeAliasAndType(
+                        patterns = normalizedPatterns,
+                        displayName = cleanedName,
+                        type = resolvedType
+                    )
+                }
+
+                // Also update this transaction's clean description for Transactions list & search.
+                transactionRepository.updateTransaction(
+                    tx.copy(description = cleanedName)
+                )
+
+                // Save learning rule so future statement imports automatically apply the name.
+                if (saveRule && rawPattern.isNotBlank()) {
+                    customRuleRepository.saveRule(
+                        pattern = rawPattern,
+                        displayDescription = cleanedName,
+                        categoryName = tx.category.ifBlank { "Uncategorized" }
+                    )
+                }
+
+                val message = if (saveRule) {
+                    "Named \"$cleanedName\" and saved rule"
+                } else {
+                    "Named \"$cleanedName\""
+                }
+                _uiState.value = _uiState.value.copy(
+                    payeeFeedback = PayeeFeedback(
+                        message = message,
+                        previousOverrides = previousSnapshot,
+                        updatedTransactionId = tx.id,
+                        previousTransactionDescription = previousDescription
+                    )
+                )
+            } catch (e: Exception) {
+                SafeErrorHandler.handle("ReportsViewModel", e, "Assign Unrecognized Payee")
+                _uiState.value = _uiState.value.copy(
+                    payeeFeedback = PayeeFeedback(message = "Couldn't save payee name")
+                )
+            }
+        }
+    }
+
+    fun undoPayeeFeedback(feedback: PayeeFeedback) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                feedback.previousOverrides?.let { snapshot ->
+                    payeePreferences.restoreSnapshot(snapshot)
+                }
+                val txId = feedback.updatedTransactionId
+                val prevDesc = feedback.previousTransactionDescription
+                if (txId != null && prevDesc != null) {
+                    val tx = transactionRepository.getTransactionById(txId)
+                    if (tx != null) {
+                        transactionRepository.updateTransaction(tx.copy(description = prevDesc))
+                    }
+                }
+            } catch (e: Exception) {
+                SafeErrorHandler.handle("ReportsViewModel", e, "Undo Payee Change")
+            } finally {
+                _uiState.value = _uiState.value.copy(payeeFeedback = null)
+            }
+        }
+    }
+
+    fun consumePayeeFeedback() {
+        _uiState.value = _uiState.value.copy(payeeFeedback = null)
     }
 
     fun selectComparisonWindow(window: ComparisonWindow) {
@@ -1098,13 +1376,15 @@ private fun observeReportData() {
             transactionRepository.getAllTransactions(),
             transactionLinkGroupRepository.getAllGroups(),
             financialEventAllocationRepository.observeAllAllocations(),
-            categoryDao.getAllCategories()
-        ) { transactions, groups, allocations, categories ->
+            categoryDao.getAllCategories(),
+            payeePreferences.overridesFlow
+        ) { transactions, groups, allocations, categories, payeeOverrides ->
             ReportSourceData(
                 transactions = transactions,
                 groups = groups,
                 allocations = allocations,
-                categories = categories
+                categories = categories,
+                payeeOverrides = payeeOverrides
             )
         }
         .catch { exception ->
@@ -1127,6 +1407,9 @@ private fun observeReportData() {
 
             latestCategories =
                 sourceData.categories
+
+            latestPayeeOverrides =
+                sourceData.payeeOverrides
 
             val hasSavedMonth = savedStateHandle.contains(KEY_SELECTED_MONTH)
             val currentSelected = _uiState.value.selectedMonth
@@ -1329,10 +1612,20 @@ val financialEvents =
             )
 
             val expensePayeeBreakdown = MerchantPayeeEngine.summarize(
-                filteredTransactions.filter { it.type == TransactionType.EXPENSE }
+                transactions = filteredTransactions.filter { it.type == TransactionType.EXPENSE },
+                overrides = latestPayeeOverrides
             )
             val incomePayeeBreakdown = MerchantPayeeEngine.summarize(
-                filteredTransactions.filter { it.type == TransactionType.INCOME }
+                transactions = filteredTransactions.filter { it.type == TransactionType.INCOME },
+                overrides = latestPayeeOverrides
+            )
+
+            // Keep an open payee drill-down sheet live-synced after renames, merges, type toggles, or rule assignment.
+            val refreshedDrillDown = syncPayeeDrillDownState(
+                current = state.drillDownState,
+                expenseBreakdown = expensePayeeBreakdown,
+                incomeBreakdown = incomePayeeBreakdown,
+                periodLabel = state.formattedPeriodLabel
             )
 
             _uiState.value =
@@ -1347,6 +1640,8 @@ val financialEvents =
                         incomeCategories,
                     financialEvents =
                         financialEvents,
+                    drillDownState =
+                        refreshedDrillDown,
                     comparisonItems =
                         comparisonItems,
                     comparisonSummary =
@@ -2280,11 +2575,68 @@ val isFinalMonth =
         }
     }
 
+    private fun syncPayeeDrillDownState(
+        current: CategoryDrillDownState,
+        expenseBreakdown: com.varsel.expensetracker.domain.engine.PayeeBreakdownResult,
+        incomeBreakdown: com.varsel.expensetracker.domain.engine.PayeeBreakdownResult,
+        periodLabel: String
+    ): CategoryDrillDownState {
+        if (!current.isVisible || !current.isPayeeMode) return current
+        val breakdown = if (current.flow == ReportsFlow.EXPENSES) expenseBreakdown else incomeBreakdown
+        val matched = if (current.isUnrecognizedPayee) {
+            breakdown.unrecognized
+        } else {
+            breakdown.payees.firstOrNull {
+                it.key == current.payeeKey ||
+                    it.displayName.equals(current.categoryName, ignoreCase = true) ||
+                    it.sourceKeys.any { k -> k in current.payeeSourceKeys }
+            }
+        }
+        if (matched == null) {
+            return if (current.isUnrecognizedPayee) {
+                current.copy(isVisible = false, items = emptyList())
+            } else {
+                current
+            }
+        }
+        val idSet = matched.transactionIds.toSet()
+        val updatedItems = latestTransactions
+            .filter { it.id in idSet }
+            .sortedByDescending { it.dateTimestamp }
+            .map { tx ->
+                CategoryDrillDownItem(
+                    transactionId = tx.id,
+                    description = tx.description,
+                    category = tx.category,
+                    dateTimestamp = tx.dateTimestamp,
+                    amount = tx.amount,
+                    isExpense = current.flow == ReportsFlow.EXPENSES,
+                    accountLast4 = tx.accountLast4,
+                    month = Instant.ofEpochMilli(tx.dateTimestamp).atZone(zoneId).let { YearMonth.from(it) },
+                    rawDescription = tx.rawDescription
+                )
+            }
+        return current.copy(
+            categoryName = matched.displayName,
+            totalCategoryAmount = matched.totalAmount,
+            percentOfTotal = matched.sharePercent,
+            periodLabel = periodLabel,
+            items = updatedItems,
+            trendText = matched.unmaskedVpa ?: "${matched.transactionCount} transaction${if (matched.transactionCount == 1) "" else "s"}",
+            payeeKey = matched.key,
+            payeeSourceKeys = matched.sourceKeys,
+            payeeType = matched.type,
+            payeeUnmaskedVpa = matched.unmaskedVpa,
+            isPayeeCustomized = matched.isRenamedOrMerged || matched.isTypeOverridden
+        )
+    }
+
     private data class ReportSourceData(
         val transactions: List<Transaction>,
         val groups: List<TransactionLinkGroup>,
         val allocations: List<FinancialEventAllocationEntity>,
-        val categories: List<CategoryEntity>
+        val categories: List<CategoryEntity>,
+        val payeeOverrides: PayeeOverrides
     )
 
     private fun transactionYearMonth(

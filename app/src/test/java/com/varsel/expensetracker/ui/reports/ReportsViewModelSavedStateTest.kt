@@ -1,11 +1,18 @@
 package com.varsel.expensetracker.ui.reports
 
 import androidx.lifecycle.SavedStateHandle
+import com.varsel.expensetracker.category.DescriptionNormalizer
 import com.varsel.expensetracker.data.local.dao.CategoryDao
+import com.varsel.expensetracker.data.local.dao.CustomRuleDao
 import com.varsel.expensetracker.data.local.dao.FinancialEventAllocationDao
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
+import com.varsel.expensetracker.data.local.entity.CustomRuleEntity
 import com.varsel.expensetracker.data.local.entity.FinancialEventAllocationEntity
+import com.varsel.expensetracker.data.preference.PayeeOverrideStore
+import com.varsel.expensetracker.data.repository.CustomRuleRepository
 import com.varsel.expensetracker.data.repository.FinancialEventAllocationRepository
+import com.varsel.expensetracker.domain.engine.PayeeOverrides
+import com.varsel.expensetracker.domain.engine.PayeeType
 import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.model.TransactionLinkGroup
 import com.varsel.expensetracker.domain.repository.TransactionLinkGroupRepository
@@ -82,16 +89,44 @@ class ReportsViewModelSavedStateTest {
         override suspend fun deleteCategory(category: CategoryEntity) {}
     }
 
+    private class FakePayeeOverrideStore : PayeeOverrideStore {
+        override val overridesFlow: Flow<PayeeOverrides> = flowOf(PayeeOverrides())
+        override suspend fun renamePayee(sourceKeys: Set<String>, oldDisplayName: String, newDisplayName: String) {}
+        override suspend fun mergePayees(sourceKeys: Set<String>, sourceDisplayName: String, targetDisplayName: String, targetKeys: Set<String>) {}
+        override suspend fun assignPayeeAliasAndType(patterns: Set<String>, displayName: String, type: PayeeType) {}
+        override suspend fun setPayeeTypeOverride(keys: Set<String>, displayName: String, type: PayeeType) {}
+        override suspend fun clearPayeeOverrides(keys: Set<String>, displayName: String) {}
+        override suspend fun restoreSnapshot(snapshot: PayeeOverrides) {}
+    }
+
+    private class FakeCustomRuleDao : CustomRuleDao {
+        override fun getAllRules(): Flow<List<CustomRuleEntity>> = flowOf(emptyList())
+        override suspend fun getAllRulesList(): List<CustomRuleEntity> = emptyList()
+        override suspend fun findRuleByPattern(pattern: String): CustomRuleEntity? = null
+        override suspend fun insertCustomRule(rule: CustomRuleEntity) {}
+        override suspend fun insertCustomRules(rules: List<CustomRuleEntity>) {}
+        override suspend fun updateRule(rule: CustomRuleEntity) {}
+        override suspend fun deleteRule(rule: CustomRuleEntity) {}
+    }
+
     private fun createViewModel(savedStateHandle: SavedStateHandle): ReportsViewModel {
         val fakeTxRepo = FakeTransactionRepository()
         val fakeGroupRepo = FakeTransactionLinkGroupRepository()
         val fakeAllocationRepo = FinancialEventAllocationRepository(FakeFinancialEventAllocationDao())
+        val fakeCategoryDao = FakeCategoryDao()
+        val fakeRuleRepo = CustomRuleRepository(
+            customRuleDao = FakeCustomRuleDao(),
+            categoryDao = fakeCategoryDao,
+            descriptionNormalizer = DescriptionNormalizer()
+        )
         return ReportsViewModel(
             savedStateHandle = savedStateHandle,
             transactionRepository = fakeTxRepo,
             transactionLinkGroupRepository = fakeGroupRepo,
             financialEventAllocationRepository = fakeAllocationRepo,
-            categoryDao = FakeCategoryDao()
+            categoryDao = fakeCategoryDao,
+            payeePreferences = FakePayeeOverrideStore(),
+            customRuleRepository = fakeRuleRepo
         )
     }
 

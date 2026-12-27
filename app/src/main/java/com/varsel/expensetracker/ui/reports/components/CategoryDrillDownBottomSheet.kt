@@ -45,7 +45,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.varsel.expensetracker.domain.engine.PayeeSummary
+import com.varsel.expensetracker.domain.engine.PayeeType
 import com.varsel.expensetracker.ui.components.CategoryIconGlyph
 import com.varsel.expensetracker.ui.design.AppColors
 import com.varsel.expensetracker.ui.design.CategoryPalette
@@ -78,9 +83,27 @@ fun CategoryDrillDownBottomSheet(
     onSearchQueryChange: (String) -> Unit,
     onSelectMonthFilter: (YearMonth?) -> Unit = {},
     onTransactionClick: (Long) -> Unit,
-    onFinancialEventClick: (String) -> Unit
+    onFinancialEventClick: (String) -> Unit,
+    mergeCandidates: List<PayeeSummary> = emptyList(),
+    onRenamePayee: (newName: String, saveRule: Boolean) -> Unit = { _, _ -> },
+    onMergePayeeInto: (PayeeSummary) -> Unit = {},
+    onSetPayeeType: (PayeeType) -> Unit = {},
+    onResetPayee: () -> Unit = {},
+    onAssignUnrecognizedPayee: (transactionId: Long, payeeName: String, type: PayeeType, saveRule: Boolean) -> Unit = { _, _, _, _ -> }
 ) {
     RegisterBackdropBlur()
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var showMergeSheet by remember { mutableStateOf(false) }
+    var itemToAssign by remember { mutableStateOf<CategoryDrillDownItem?>(null) }
+
+    val availableMergeCandidates = remember(mergeCandidates, state.payeeKey, state.categoryName) {
+        mergeCandidates.filter { candidate ->
+            candidate.type != PayeeType.UNRECOGNIZED &&
+                candidate.key != state.payeeKey &&
+                !candidate.displayName.equals(state.categoryName, ignoreCase = true)
+        }
+    }
+
     val currencyFormatter = remember {
         NumberFormat.getCurrencyInstance(Locale("en", "IN"))
     }
@@ -293,7 +316,29 @@ fun CategoryDrillDownBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (state.isPayeeMode && !state.isUnrecognizedPayee) {
+                PayeeActionBar(
+                    payeeType = state.payeeType,
+                    hasMergeCandidates = availableMergeCandidates.isNotEmpty(),
+                    isCustomized = state.isPayeeCustomized,
+                    onRenameClick = { showRenameDialog = true },
+                    onMergeClick = { showMergeSheet = true },
+                    onToggleType = onSetPayeeType,
+                    onResetClick = onResetPayee
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            } else if (state.isPayeeMode && state.isUnrecognizedPayee) {
+                Text(
+                    text = "Tap any transaction below to assign a payee name and save a rule for future imports.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            } else {
+                Spacer(modifier = Modifier.height(4.dp))
+            }
 
             // Search Bar
             OutlinedTextField(
@@ -520,12 +565,15 @@ fun CategoryDrillDownBottomSheet(
                                     dateFormatter = dateFormatter,
                                     currencyFormatter = currencyFormatter,
                                     onItemClick = {
-                                        if (item.isEventAllocation && item.eventLinkId != null) {
+                                        if (state.isPayeeMode && state.isUnrecognizedPayee && item.transactionId > 0L) {
+                                            itemToAssign = item
+                                        } else if (item.isEventAllocation && item.eventLinkId != null) {
                                             onFinancialEventClick(item.eventLinkId)
                                         } else if (item.transactionId > 0L) {
                                             onTransactionClick(item.transactionId)
                                         }
-                                    }
+                                    },
+                                    showAssignHint = state.isPayeeMode && state.isUnrecognizedPayee
                                 )
                             }
                         }
@@ -540,18 +588,63 @@ fun CategoryDrillDownBottomSheet(
                                 dateFormatter = dateFormatter,
                                 currencyFormatter = currencyFormatter,
                                 onItemClick = {
-                                    if (item.isEventAllocation && item.eventLinkId != null) {
+                                    if (state.isPayeeMode && state.isUnrecognizedPayee && item.transactionId > 0L) {
+                                        itemToAssign = item
+                                    } else if (item.isEventAllocation && item.eventLinkId != null) {
                                         onFinancialEventClick(item.eventLinkId)
                                     } else if (item.transactionId > 0L) {
                                         onTransactionClick(item.transactionId)
                                     }
-                                }
+                                },
+                                showAssignHint = state.isPayeeMode && state.isUnrecognizedPayee
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showRenameDialog) {
+        RenamePayeeDialog(
+            currentName = state.categoryName,
+            unmaskedVpa = state.payeeUnmaskedVpa,
+            onDismiss = { showRenameDialog = false },
+            onConfirm = { newName, saveRule ->
+                showRenameDialog = false
+                onRenamePayee(newName, saveRule)
+            }
+        )
+    }
+
+    if (showMergeSheet) {
+        MergePayeeBottomSheet(
+            sourceName = state.categoryName,
+            sourceAmount = state.totalCategoryAmount,
+            sourceCount = state.items.size,
+            candidates = availableMergeCandidates,
+            onDismiss = { showMergeSheet = false },
+            onSelectTarget = { target ->
+                showMergeSheet = false
+                onMergePayeeInto(target)
+            }
+        )
+    }
+
+    val assigning = itemToAssign
+    if (assigning != null) {
+        AssignUnrecognizedPayeeDialog(
+            item = assigning,
+            onDismiss = { itemToAssign = null },
+            onOpenDetails = {
+                itemToAssign = null
+                onTransactionClick(assigning.transactionId)
+            },
+            onConfirm = { payeeName, type, saveRule ->
+                itemToAssign = null
+                onAssignUnrecognizedPayee(assigning.transactionId, payeeName, type, saveRule)
+            }
+        )
     }
 }
 
@@ -561,7 +654,8 @@ private fun DrillDownTransactionRow(
     categoryColor: Color,
     dateFormatter: DateTimeFormatter,
     currencyFormatter: NumberFormat,
-    onItemClick: () -> Unit
+    onItemClick: () -> Unit,
+    showAssignHint: Boolean = false
 ) {
     Surface(
         modifier = Modifier
@@ -668,12 +762,21 @@ private fun DrillDownTransactionRow(
                     color = if (item.isExpense) AppColors.Expense else AppColors.Income
                 )
 
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "View detail",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(16.dp)
-                )
+                if (showAssignHint) {
+                    Text(
+                        text = "Tap to name",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "View detail",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }

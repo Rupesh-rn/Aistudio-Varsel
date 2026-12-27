@@ -131,4 +131,66 @@ class MerchantPayeeEngineTest {
         assertEquals("Cafe Branch Express", extracted.displayName)
         assertEquals(PayeeType.MERCHANT, extracted.type)
     }
+
+    @Test
+    fun summarize_appliesRenameAndMergeOverrides() {
+        val tx1 = tx(1, 180.0, "Cafe Global", "YESB0YBLUPI/CAFE GLOBAL MUMMY TOWER B/XXXXX/q12345678@ybl/UPI/111111111111/lunch/BRANCH : ATM SERVICE BRANCH")
+        val tx2 = tx(2, 120.0, "Cafe B", "YESB0YBLUPI/CAFE GLOBAL B2/XXXXX/q99999999@ybl/UPI/222222222222/coffee/BRANCH : ATM SERVICE BRANCH")
+
+        val overrides = PayeeOverrides(
+            displayNameAliases = mapOf(
+                "q12345678@ybl" to "Cafe Global",
+                "q99999999@ybl" to "Cafe Global"
+            )
+        )
+
+        val result = MerchantPayeeEngine.summarize(listOf(tx1, tx2), overrides)
+
+        assertEquals(1, result.payees.size)
+        assertEquals("Cafe Global", result.payees[0].displayName)
+        assertEquals(300.0, result.payees[0].totalAmount, 0.001)
+        assertEquals(2, result.payees[0].transactionCount)
+        assertTrue(result.payees[0].isRenamedOrMerged)
+    }
+
+    @Test
+    fun summarize_appliesTypeOverrideMerchantAndPerson() {
+        val personLookalike = tx(1, 500.0, "Sri Thirum", "UPI/SRI THIRUM/XX0123@indianb/breakfast/INDIANBAN/111235112345/ICI5d0a2b9bdb1234d5b123d11123452c3e")
+        val merchantLookalike = tx(2, 900.0, "Airtel", "HDFC0MERUPI/Bharti Airtel Limited/XXXXX12345/airtel1paytm@hdfcbank/UPI/123456789012/recharge /BRANCH :ATM SERVICE BRANCH")
+
+        val overrides = PayeeOverrides(
+            typeOverrides = mapOf(
+                "sri thirum" to PayeeType.MERCHANT,
+                "airtel1paytm@hdfcbank" to PayeeType.PERSON
+            )
+        )
+
+        val result = MerchantPayeeEngine.summarize(listOf(personLookalike, merchantLookalike), overrides)
+        val byName = result.payees.associateBy { it.displayName }
+
+        assertEquals(PayeeType.MERCHANT, byName["Sri Thirum"]?.type)
+        assertTrue(byName["Sri Thirum"]?.isTypeOverridden == true)
+        assertEquals(PayeeType.PERSON, byName["Bharti Airtel Limited"]?.type)
+        assertTrue(byName["Bharti Airtel Limited"]?.isTypeOverridden == true)
+    }
+
+    @Test
+    fun summarize_rescuesUnrecognizedTransactionsWhenAliasedByRawPattern() {
+        val noisy = tx(1, 450.0, "IMPS/123456789012/REF", "IMPS/123456789012/REF")
+        val normalizedRaw = MerchantPayeeEngine.normalizeKey("IMPS/123456789012/REF")
+
+        val overrides = PayeeOverrides(
+            displayNameAliases = mapOf(normalizedRaw to "Local Tea Stall"),
+            typeOverrides = mapOf(normalizedRaw to PayeeType.MERCHANT)
+        )
+
+        val result = MerchantPayeeEngine.summarize(listOf(noisy), overrides)
+
+        assertNull(result.unrecognized)
+        assertEquals(1, result.payees.size)
+        assertEquals("Local Tea Stall", result.payees[0].displayName)
+        assertEquals(PayeeType.MERCHANT, result.payees[0].type)
+        assertTrue(result.payees[0].isRenamedOrMerged)
+        assertTrue(result.payees[0].isTypeOverridden)
+    }
 }

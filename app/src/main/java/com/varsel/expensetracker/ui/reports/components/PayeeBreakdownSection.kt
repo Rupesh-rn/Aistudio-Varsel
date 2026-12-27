@@ -287,7 +287,7 @@ private fun PayeeRow(
 
     val visitsLabel = if (payee.transactionCount == 1) "1 visit" else "${payee.transactionCount} visits"
     val subtitle = if (isUnrecognized) {
-        "${payee.transactionCount} transaction${if (payee.transactionCount == 1) "" else "s"} · tap to inspect"
+        "${payee.transactionCount} transaction${if (payee.transactionCount == 1) "" else "s"} · tap to name & save rule"
     } else {
         "${payee.primaryCategory} · $visitsLabel · ${formatter.format(payee.averageAmount)} avg"
     }

@@ -118,6 +118,23 @@ fun ReportsScreen(
         }
     }
 
+    val payeeFeedback = uiState.payeeFeedback
+    LaunchedEffect(payeeFeedback?.id) {
+        if (payeeFeedback != null) {
+            val canUndo = payeeFeedback.previousOverrides != null
+            val result = snackbarHostState.showSnackbar(
+                message = payeeFeedback.message,
+                actionLabel = if (canUndo) "Undo" else null,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed && canUndo) {
+                viewModel.undoPayeeFeedback(payeeFeedback)
+            } else {
+                viewModel.consumePayeeFeedback()
+            }
+        }
+    }
+
     ReportsScreenContent(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
@@ -269,6 +286,11 @@ fun ReportsScreen(
     }
 
     if (uiState.drillDownState.isVisible) {
+        val activeMergeCandidates = if (uiState.drillDownState.flow == ReportsFlow.EXPENSES) {
+            uiState.expensePayeeBreakdown.payees
+        } else {
+            uiState.incomePayeeBreakdown.payees
+        }
         CategoryDrillDownBottomSheet(
             state = uiState.drillDownState,
             sheetState = drillDownSheetState,
@@ -281,7 +303,13 @@ fun ReportsScreen(
             onSearchQueryChange = viewModel::updateDrillDownSearch,
             onSelectMonthFilter = viewModel::selectDrillDownMonthFilter,
             onTransactionClick = onTransactionClick,
-            onFinancialEventClick = onFinancialEventClick
+            onFinancialEventClick = onFinancialEventClick,
+            mergeCandidates = activeMergeCandidates,
+            onRenamePayee = viewModel::renameActivePayee,
+            onMergePayeeInto = viewModel::mergeActivePayeeInto,
+            onSetPayeeType = viewModel::setActivePayeeType,
+            onResetPayee = viewModel::resetActivePayeeOverrides,
+            onAssignUnrecognizedPayee = viewModel::assignUnrecognizedTransactionPayee
         )
     }
 }
