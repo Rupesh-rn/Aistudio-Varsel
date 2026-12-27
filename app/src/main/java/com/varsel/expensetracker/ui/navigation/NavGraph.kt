@@ -63,40 +63,28 @@ fun NavGraph(
         startDestination = AppDestination.Home.route,
         modifier = Modifier.padding(innerPadding),
         enterTransition = {
-            val fromTab = initialState.destination.route in topLevelRoutes
-            val toTab = targetState.destination.route in topLevelRoutes
-            if (fromTab && toTab) {
-                AppMotion.fadeThroughEnter()
-            } else {
-                AppMotion.sharedAxisXEnter(forward = true)
-            }
+            val fromIndex = topLevelRoutes.indexOf(initialState.destination.route)
+            val toIndex = topLevelRoutes.indexOf(targetState.destination.route)
+            val forward = if (fromIndex >= 0 && toIndex >= 0) toIndex >= fromIndex else true
+            AppMotion.sharedAxisXEnter(forward = forward)
         },
         exitTransition = {
-            val fromTab = initialState.destination.route in topLevelRoutes
-            val toTab = targetState.destination.route in topLevelRoutes
-            if (fromTab && toTab) {
-                AppMotion.fadeThroughExit()
-            } else {
-                AppMotion.sharedAxisXExit(forward = true)
-            }
+            val fromIndex = topLevelRoutes.indexOf(initialState.destination.route)
+            val toIndex = topLevelRoutes.indexOf(targetState.destination.route)
+            val forward = if (fromIndex >= 0 && toIndex >= 0) toIndex >= fromIndex else true
+            AppMotion.sharedAxisXExit(forward = forward)
         },
         popEnterTransition = {
-            val fromTab = initialState.destination.route in topLevelRoutes
-            val toTab = targetState.destination.route in topLevelRoutes
-            if (fromTab && toTab) {
-                AppMotion.fadeThroughEnter()
-            } else {
-                AppMotion.sharedAxisXEnter(forward = false)
-            }
+            val fromIndex = topLevelRoutes.indexOf(initialState.destination.route)
+            val toIndex = topLevelRoutes.indexOf(targetState.destination.route)
+            val forward = if (fromIndex >= 0 && toIndex >= 0) toIndex >= fromIndex else false
+            AppMotion.sharedAxisXEnter(forward = forward)
         },
         popExitTransition = {
-            val fromTab = initialState.destination.route in topLevelRoutes
-            val toTab = targetState.destination.route in topLevelRoutes
-            if (fromTab && toTab) {
-                AppMotion.fadeThroughExit()
-            } else {
-                AppMotion.sharedAxisXExit(forward = false)
-            }
+            val fromIndex = topLevelRoutes.indexOf(initialState.destination.route)
+            val toIndex = topLevelRoutes.indexOf(targetState.destination.route)
+            val forward = if (fromIndex >= 0 && toIndex >= 0) toIndex >= fromIndex else false
+            AppMotion.sharedAxisXExit(forward = forward)
         }
     ) {
 
