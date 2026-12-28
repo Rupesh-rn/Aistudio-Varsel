@@ -43,11 +43,13 @@ class StatementSnapshotRepositoryImpl @Inject constructor(
      * Transactions that the user entered by hand have no snapshot id, so they
      * stay in the ledger even when their date falls inside the statement period.
      *
-     * A loan payment that points to one of these transactions loses its link
-     * first, so the payment shows as unlinked and not as a dangling link.
+     * Loan payment links and transfer partner links pointing at these rows are
+     * cleared first, so surviving records don't keep dangling links and transfer
+     * legs can be auto-linked again if the statement is re-imported.
      */
     override suspend fun deleteSnapshotWithTransactions(snapshot: StatementSnapshotEntity) {
         loanPaymentDao.clearLinksForSnapshot(snapshot.id)
+        statementSnapshotDao.clearTransferLinksForSnapshot(snapshot.id)
         statementSnapshotDao.deleteTransactionsForSnapshot(snapshot.id)
         statementSnapshotDao.deleteSnapshotById(snapshot.id)
     }

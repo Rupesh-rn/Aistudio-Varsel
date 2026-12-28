@@ -179,6 +179,46 @@ jobs:
           jarsigner -verify -verbose "$AAB"
 
       # ----------------------------------------------------------------------
+      # Rename Release Artifacts to Varsel-<versionName>.apk / .aab
+      # ----------------------------------------------------------------------
+      - name: Rename Release Artifacts
+        run: |
+          set -euo pipefail
+
+          VERSION_NAME="${{ steps.version.outputs.version_name }}"
+
+          APK=$(find app/build/outputs/apk/release \
+            -maxdepth 1 \
+            -type f \
+            -name "*.apk" \
+            | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: Release APK was not found."
+            exit 1
+          fi
+
+          AAB=$(find app/build/outputs/bundle/release \
+            -maxdepth 1 \
+            -type f \
+            -name "*.aab" \
+            | head -n 1)
+
+          if [ -z "$AAB" ]; then
+            echo "ERROR: Release AAB was not found."
+            exit 1
+          fi
+
+          RENAMED_APK="app/build/outputs/apk/release/Varsel-${VERSION_NAME}.apk"
+          RENAMED_AAB="app/build/outputs/bundle/release/Varsel-${VERSION_NAME}.aab"
+
+          mv "$APK" "$RENAMED_APK"
+          mv "$AAB" "$RENAMED_AAB"
+
+          echo "Renamed APK to: $RENAMED_APK"
+          echo "Renamed AAB to: $RENAMED_AAB"
+
+      # ----------------------------------------------------------------------
       # Create GitHub Release
       # ----------------------------------------------------------------------
       - name: Create GitHub Release
@@ -187,8 +227,8 @@ jobs:
           tag_name: "${{ steps.version.outputs.tag_name }}"
           name: "Varsel ${{ steps.version.outputs.tag_name }} (Build ${{ steps.version.outputs.version_code }})"
           files: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/apk/release/Varsel-${{ steps.version.outputs.version_name }}.apk
+            app/build/outputs/bundle/release/Varsel-${{ steps.version.outputs.version_name }}.aab
           draft: false
           prerelease: false
           generate_release_notes: true

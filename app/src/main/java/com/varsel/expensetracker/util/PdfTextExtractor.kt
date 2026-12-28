@@ -1,14 +1,7 @@
 package com.varsel.expensetracker.util
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
@@ -26,9 +19,6 @@ sealed class PdfExtractionResult {
 }
 
 class PdfTextExtractor @Inject constructor() {
-
-    private val textRecognizer =
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
     suspend fun extractTextFromPdf(
         context: Context,
@@ -116,6 +106,13 @@ class PdfTextExtractor @Inject constructor() {
 
                 }
 
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                SafeLog.e("PdfTextExtractor", "SecurityException reading PDF file", e)
+                return@withContext PdfExtractionResult.Error(
+                    "Permission denied: Could not access the selected PDF file."
+                )
             } catch (e: Exception) {
                 val msg = e.message?.lowercase().orEmpty()
                 if (msg.contains("password") || msg.contains("encrypted") || msg.contains("protection")) {
@@ -125,90 +122,15 @@ class PdfTextExtractor @Inject constructor() {
                         PdfExtractionResult.InvalidPassword
                     }
                 }
-                // Ignore and fall back to OCR
-            }
-
-            // --------------------------------------------------------
-            // STEP 2 : OCR fallback (for scanned PDFs)
-            // --------------------------------------------------------
-
-            var fileDescriptor: ParcelFileDescriptor? = null
-            var pdfRenderer: PdfRenderer? = null
-
-            try {
-
-                fileDescriptor =
-                    context.contentResolver.openFileDescriptor(uri, "r")
-                        ?: return@withContext PdfExtractionResult.Error("Could not open file descriptor")
-
-                pdfRenderer = PdfRenderer(fileDescriptor)
-
-                val fullText = StringBuilder()
-
-                for (pageIndex in 0 until pdfRenderer.pageCount) {
-
-                    val page = pdfRenderer.openPage(pageIndex)
-
-                    val bitmap = Bitmap.createBitmap(
-                        page.width * 2,
-                        page.height * 2,
-                        Bitmap.Config.ARGB_8888
-                    )
-
-                    page.render(
-                        bitmap,
-                        null,
-                        null,
-                        PdfRenderer.Page.RENDER_MODE_FOR_PRINT
-                    )
-
-                    page.close()
-
-                    val image = InputImage.fromBitmap(bitmap, 0)
-
-                    val result = Tasks.await(
-                        textRecognizer.process(image)
-                    )
-
-                    if (result.text.isNotBlank()) {
-
-                        fullText.append(result.text)
-
-                        fullText.append("\n")
-
-                    }
-
-                    bitmap.recycle()
-
-                }
-
-                val text = fullText.toString().trim()
-
-                if (text.isBlank()) {
-                    PdfExtractionResult.Error("Could not extract text from document")
-                } else {
-                    PdfExtractionResult.Success(text)
-                }
-
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: SecurityException) {
-                SafeLog.e("PdfTextExtractor", "SecurityException reading PDF file", e)
-                PdfExtractionResult.Error(
-                    "Permission denied: Could not access the selected PDF file."
-                )
-            } catch (e: Exception) {
                 SafeLog.e("PdfTextExtractor", "Exception processing PDF file", e)
-                PdfExtractionResult.Error("Unable to process the selected PDF file. Please ensure it is a valid document.")
-            } finally {
-
-                try {
-                    pdfRenderer?.close()
-                    fileDescriptor?.close()
-                } catch (_: Exception) {
-                }
-
+                return@withContext PdfExtractionResult.Error(
+                    "Unable to process the selected PDF file. Please ensure it is a valid text-based PDF statement."
+                )
             }
+
+            PdfExtractionResult.Error(
+                "This PDF contains no readable text. Please select a text-based PDF e-statement (scanned image-only PDFs are not supported)."
+            )
 
         }
 

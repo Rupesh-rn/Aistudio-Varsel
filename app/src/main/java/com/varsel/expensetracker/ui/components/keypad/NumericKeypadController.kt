@@ -67,7 +67,9 @@ class NumericKeypadController(enabled: Boolean) {
             return
         }
         if (existing != null && existing.fieldId != fieldId) {
-            commitSession(existing, close = false)
+            if (!existing.hasOperator) {
+                commitPlainIfChanged(existing)
+            }
         }
         activeSession = NumericKeypadSession(
             fieldId = fieldId,
@@ -150,6 +152,21 @@ class NumericKeypadController(enabled: Boolean) {
     }
 
     /**
+     * Dismisses the keypad tray without requiring an explicit Enter tap.
+     *
+     * Retains plain numeric input (no arithmetic operator or `%`) so users who forget
+     * to hit Enter keep their number. If the pending input contains an operator requiring
+     * calculation, it is discarded and the field keeps its pre-edit value.
+     */
+    fun dismiss() {
+        val session = activeSession ?: return
+        if (!session.hasOperator) {
+            commitPlainIfChanged(session)
+        }
+        activeSession = null
+    }
+
+    /**
      * Dismisses the tray safely without overwriting the field's pre-edit value.
      */
     fun dismissAndCancel() {
@@ -159,6 +176,22 @@ class NumericKeypadController(enabled: Boolean) {
     fun dismissIfMatches(fieldId: Any) {
         if (activeSession?.fieldId == fieldId) {
             activeSession = null
+        }
+    }
+
+    private fun commitPlainIfChanged(session: NumericKeypadSession) {
+        val normalizedOriginal = session.originalValue.replace(",", "")
+        if (session.currentExpression == normalizedOriginal) return
+        if (session.mode == NumericKeypadMode.INTEGER) {
+            val clean = session.currentExpression.filter { it.isDigit() }
+            session.onCommit(clean)
+            return
+        }
+        when (val result = MathExpressionEvaluator.evaluateForCommit(session.currentExpression, session.maxDecimals)) {
+            is ExpressionEvalResult.Empty -> session.onCommit("")
+            is ExpressionEvalResult.PlainNumber -> session.onCommit(result.formatted)
+            is ExpressionEvalResult.Calculated,
+            is ExpressionEvalResult.Error -> Unit
         }
     }
 

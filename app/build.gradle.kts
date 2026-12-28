@@ -135,6 +135,11 @@ android {
         buildConfig = true
     }
 
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     sourceSets {
         getByName("test").assets.directories.add("$projectDir/schemas")
     }
@@ -177,8 +182,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
-    // Offline Scanning & Extraction
-    implementation(libs.mlkit.text.recognition)
+    // Offline PDF Extraction
     implementation(libs.pdfbox.android)
 
     // Dependency Injection
