@@ -135,6 +135,11 @@ android {
         buildConfig = true
     }
 
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     sourceSets {
         getByName("test").assets.directories.add("$projectDir/schemas")
     }
