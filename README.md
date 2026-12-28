@@ -14,6 +14,9 @@ Read your bank statements directly on your device, auto-categorize transactions,
   <img src="https://img.shields.io/badge/Offline-No%20Internet%20Permission-00695C?style=flat-square" alt="No Internet Permission" />
   <img src="https://img.shields.io/badge/Database-SQLCipher%20Encrypted-1565C0?style=flat-square" alt="SQLCipher Encrypted" />
   <img src="https://img.shields.io/badge/Built%20with-Kotlin%20%26%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" />
+  </a>
 </p>
 
 <p>
@@ -167,7 +170,7 @@ The app is provided **"as is"**, without warranty of any kind. The authors are n
 
 ## License
 
-No license file is included in this repository yet.
+Released under the [MIT License](LICENSE).
 
 ### Open-Source Libraries
 

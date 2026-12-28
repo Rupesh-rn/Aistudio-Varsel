@@ -1,0 +1,6 @@
+• Removed proprietary Google ML Kit OCR dependency; statement import now uses pure open-source PDFBox-Android for text-based PDFs.
+• Added payee controls in Reports: rename, smart-merge, fix Merchant vs Person tags, and tap unrecognized transactions to assign a name and save a rule.
+• Improved category/payee drill-down transition to transaction details and financial events.
+• Improved custom numeric keypad to retain plain numbers when dismissed without pressing Enter while discarding un-evaluated operator expressions.
+• Fixed backup/restore import link preservation and transfer partner unlinking when deleting imported statements.
+• Updated screen transition timing to 350ms Shared Axis X.
