@@ -5,6 +5,18 @@ on:
  # schedule:
  #   - cron: '0 0 * * *' # Runs daily at midnight
 
+env:
+  # Paths in this repo that the mirror must NOT copy from the source repo
+  # and must NOT delete in this repo. One rsync pattern per line.
+  # Add a path here to keep it only in this repo.
+  # Examples:
+  #   /docs/        keep the docs folder
+  #   /LICENSE      keep the LICENSE file
+  #   /fastlane/    keep the fastlane folder
+  #   *.md          keep all Markdown files at any depth
+  MIRROR_SKIP: |
+    .github/
+
 jobs:
   mirror:
     runs-on: ubuntu-latest
@@ -24,22 +36,30 @@ jobs:
           # Clone securely into the runner's official temp directory (completely outside workspace)
           git clone https://x-access-token:${{ secrets.SYNC_PAT }}@github.com/rupeshRN/aivarsel.git "$RUNNER_TEMP/source-repo"
 
-      - name: Sync exact files from source repo
+      - name: Sync files from source repo
         run: |
-          # Remove source repo's git history and its .github folder (to protect our workflow file)
+          set -euo pipefail
+
+          # Remove source repo's git history
           rm -rf "$RUNNER_TEMP/source-repo/.git"
-          rm -rf "$RUNNER_TEMP/source-repo/.github"
-          
-          # Remove all existing files in destination except .git and .github
-          find . -maxdepth 1 ! -name '.' ! -name '.git' ! -name '.github' -exec rm -rf {} +
-          
-          # Copy everything from the safe temp folder into our destination root
-          cp -r "$RUNNER_TEMP/source-repo/." .
-          
-          # Clean up the temp folder
-          rm -rf "$RUNNER_TEMP/source-repo"
-          
+
+          # Build the rsync exclude list from MIRROR_SKIP, plus .git and .github
+          {
+            echo '.git/'
+            echo '.github/'
+            printf '%s\n' "$MIRROR_SKIP"
+          } > "$RUNNER_TEMP/mirror-skip.txt"
+
+          # Copy source to destination and delete files that are not in source.
+          # Skipped paths are never copied and never deleted in destination.
+          rsync -a --delete \
+            --exclude-from="$RUNNER_TEMP/mirror-skip.txt" \
+            "$RUNNER_TEMP/source-repo/" .
+
+          # Clean up the temp folders
+          rm -rf "$RUNNER_TEMP/source-repo" "$RUNNER_TEMP/mirror-skip.txt"
+
           # Stage, commit, and push if there are changes
-          git add .
+          git add -A
           git diff --staged --quiet || git commit -m "Mirror sync: exact copy from source repository"
           git push origin main
