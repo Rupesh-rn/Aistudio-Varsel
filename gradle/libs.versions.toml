@@ -19,7 +19,6 @@ sqlite = "2.7.0"
 sqlcipher = "4.22.0"
 
 # Offline Processing Engines
-mlkitText = "16.0.1"
 pdfbox = "2.0.27.0"
 
 # Dependency Injection
@@ -59,7 +58,6 @@ androidx-sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "s
 sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
 
 # Offline Statement Processing
-mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitText" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
 
 # Dependency Injection

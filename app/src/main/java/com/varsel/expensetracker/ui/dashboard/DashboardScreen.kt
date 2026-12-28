@@ -197,7 +197,7 @@ fun DashboardScreen(
                             item(key = "quick_actions") {
                                 QuickActionBar(
                                     onImportClick = {
-                                        statementPickerLauncher.launch(arrayOf("application/pdf", "image/*"))
+                                        statementPickerLauncher.launch(arrayOf("application/pdf"))
                                     },
                                     onAddTransactionClick = {
                                         manualEntryMode = ManualEntryMode.EXPENSE

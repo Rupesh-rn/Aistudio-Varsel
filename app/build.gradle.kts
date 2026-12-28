@@ -177,8 +177,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
-    // Offline Scanning & Extraction
-    implementation(libs.mlkit.text.recognition)
+    // Offline PDF Extraction
     implementation(libs.pdfbox.android)
 
     // Dependency Injection
