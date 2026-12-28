@@ -1,1 +1,1 @@
-VarSel Expense Tracker
+Varsel Expense Tracker

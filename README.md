@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/featureGraphic.png" alt="VarSel Expense Tracker — Offline-First Personal Finance for Android" width="100%" />
+<img src="docs/featureGraphic.png" alt="Varsel Expense Tracker — Offline-First Personal Finance for Android" width="100%" />
 
-# VarSel Expense Tracker
+# Varsel Expense Tracker
 
 Read your bank statements directly on your device, auto-categorize transactions, track budgets, loans, payees, and cash flow — with **no server, no ads, no tracking, and zero internet permission**.
 
@@ -78,7 +78,7 @@ Read your bank statements directly on your device, auto-categorize transactions,
 
 ## Supported Banks
 
-VarSel currently includes built-in parsers for five Indian banks:
+Varsel currently includes built-in parsers for five Indian banks:
 
 | Bank | Format Support |
 | :--- | :--- |
@@ -92,7 +92,7 @@ VarSel currently includes built-in parsers for five Indian banks:
 
 ## Privacy & Security
 
-VarSel is built to guarantee your financial data stays strictly on your device:
+Varsel is built to guarantee your financial data stays strictly on your device:
 
 - **No Internet Permission** — `android.permission.INTERNET` is intentionally absent from `AndroidManifest.xml`, so the app cannot transmit data over the network.
 - **On-Device Processing** — PDF text extraction (`pdfbox-android`) runs completely locally.
@@ -164,7 +164,7 @@ When reporting a bank statement parsing issue, please **redact all personal deta
 
 ## Disclaimer
 
-VarSel is not a bank, financial adviser, or tax service. Bank statement layouts change — always verify imported transactions before relying on them. Bank names and trademarks belong to their respective owners; VarSel is not affiliated with or endorsed by any bank.
+Varsel is not a bank, financial adviser, or tax service. Bank statement layouts change — always verify imported transactions before relying on them. Bank names and trademarks belong to their respective owners; Varsel is not affiliated with or endorsed by any bank.
 
 The app is provided **"as is"**, without warranty of any kind. The authors are not liable for any loss or damage resulting from its use.
 
@@ -174,4 +174,4 @@ Released under the [MIT License](LICENSE).
 
 ### Open-Source Libraries
 
-VarSel uses open-source libraries including [Jetpack Compose](https://developer.android.com/compose), [Material Icons](https://fonts.google.com/icons), [SQLCipher](https://www.zetetic.net/sqlcipher/), [PDFBox-Android](https://github.com/TomRoush/PdfBox-Android), [Hilt](https://dagger.dev/hilt/), and [Robolectric](https://robolectric.org/).
+Varsel uses open-source libraries including [Jetpack Compose](https://developer.android.com/compose), [Material Icons](https://fonts.google.com/icons), [SQLCipher](https://www.zetetic.net/sqlcipher/), [PDFBox-Android](https://github.com/TomRoush/PdfBox-Android), [Hilt](https://dagger.dev/hilt/), and [Robolectric](https://robolectric.org/).
