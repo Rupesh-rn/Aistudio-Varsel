@@ -29,7 +29,6 @@ import com.varsel.expensetracker.parser.StatementImportResult
 import com.varsel.expensetracker.ui.util.UiErrorEvent
 import com.varsel.expensetracker.util.AppError
 import com.varsel.expensetracker.util.AppErrorMessageMapper
-import com.varsel.expensetracker.util.OcrManager
 import com.varsel.expensetracker.util.PdfExtractionResult
 import com.varsel.expensetracker.util.PdfTextExtractor
 import com.varsel.expensetracker.util.SafeErrorHandler
@@ -90,8 +89,6 @@ class ImportViewModel @Inject constructor(
     private val statementParserEngine: StatementParserEngine,
 
     private val pdfTextExtractor: PdfTextExtractor,
-
-    private val ocrManager: OcrManager,
 
     private val developerRepository: DeveloperRepository,
 
@@ -236,35 +233,20 @@ class ImportViewModel @Inject constructor(
                         }
                     }
                 } else {
-                    val textFromImage = ocrManager.extractTextFromImage(context, uri)
-                    if (textFromImage.isNullOrBlank()) {
-                        _uiState.value = ImportUiState.Error(
-                            error = AppError.OcrFailed("No text detected in image"),
-                            message = AppErrorMessageMapper.getUserMessage(AppError.OcrFailed())
-                        )
-                        return@launch
-                    }
-                    textFromImage
+                    _uiState.value = ImportUiState.Error(
+                        error = AppError.UnsupportedFile,
+                        message = "Only text-based PDF bank statements are supported. Please select a PDF file."
+                    )
+                    return@launch
                 }
 
                 if (rawText.isBlank()) {
-    val isPdf =
-        resolvedMimeType == "application/pdf" ||
-            uri.toString().endsWith(".pdf", true)
-
-    val error = if (isPdf) {
-        AppError.PdfExtractionFailed("Document contains no readable text")
-    } else {
-        AppError.OcrFailed("No readable text detected")
-    }
-
-    _uiState.value =
-        ImportUiState.Error(
-            error = error,
-            message = AppErrorMessageMapper.getUserMessage(error)
-        )
-
-    return@launch
+                    val error = AppError.PdfExtractionFailed("Document contains no readable text")
+                    _uiState.value = ImportUiState.Error(
+                        error = error,
+                        message = AppErrorMessageMapper.getUserMessage(error)
+                    )
+                    return@launch
                 }
 
                 // --------------------------------------------------

@@ -28,6 +28,8 @@ class BankDetectorTest {
         override suspend fun getAllSnapshots(): List<StatementSnapshotEntity> = snapshots
         override fun observeAllSnapshots(): Flow<List<StatementSnapshotEntity>> = flowOf(snapshots)
         override suspend fun deleteSnapshotById(id: Long) {}
+        override suspend fun clearTransferLinksForSnapshot(snapshotId: Long) {}
+        override suspend fun clearOrphanedTransferLinks() {}
         override suspend fun deleteTransactionsForSnapshot(snapshotId: Long) {}
     }
 

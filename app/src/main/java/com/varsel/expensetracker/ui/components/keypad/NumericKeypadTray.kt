@@ -98,7 +98,7 @@ internal fun NumericKeypadTrayDialog(controller: NumericKeypadController) {
     val renderSession = activeSession ?: retainedSession ?: return
 
     Dialog(
-        onDismissRequest = { controller.dismissAndCancel() },
+        onDismissRequest = { controller.dismiss() },
         properties = DialogProperties(
             dismissOnBackPress = true,
             dismissOnClickOutside = false,
@@ -143,7 +143,7 @@ internal fun NumericKeypadTrayDialog(controller: NumericKeypadController) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickableNoRipple { controller.dismissAndCancel() }
+                    .clickableNoRipple { controller.dismiss() }
             )
 
             AnimatedVisibility(

@@ -37,7 +37,7 @@ object AppErrorMessageMapper {
                 "Incorrect password. Please verify the document password and try again."
             }
             is AppError.PdfExtractionFailed -> {
-                "Unable to read text from this PDF. Try using OCR mode or another statement copy."
+                "Unable to read text from this PDF. Please select a text-based PDF statement."
             }
             is AppError.OcrFailed -> {
                 "OCR could not recognize text on this document. Please ensure the scan is clear."
@@ -119,7 +119,7 @@ object AppErrorMessageMapper {
             is AppError.FileNotFound, is AppError.InvalidFile -> "Select another file"
             is AppError.UnsupportedFile -> "Use PDF format"
             is AppError.PasswordRequired, is AppError.InvalidPassword -> "Enter password"
-            is AppError.PdfExtractionFailed -> "Enable OCR mode"
+            is AppError.PdfExtractionFailed -> "Use text-based PDF"
             is AppError.UnsupportedBank -> "Use supported bank"
             is AppError.UnsupportedStatementFormat -> "Use standard statement layout"
             is AppError.AmbiguousBankStatement -> "Select bank or upload clearer PDF"

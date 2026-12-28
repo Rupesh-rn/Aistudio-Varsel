@@ -1,0 +1,22 @@
+VarSel Expense Tracker is an offline-first, privacy-focused personal finance app for Android. Import your bank e-statements directly on your device, automatically categorize transactions, and track cash flow, budgets, payees, loans, and recurring bills — with zero internet permission, no ads, and no tracking.
+
+Privacy and security first:
+• No INTERNET permission in the app manifest — your financial data cannot leave your device.
+• No ads, no analytics, no telemetry, and no account sign-up required.
+• Encrypted local Room database secured with SQLCipher and Android KeyStore.
+• Optional biometric or device PIN app lock.
+• Unencrypted OS cloud backups disabled (allowBackup="false").
+
+Key features:
+• On-device PDF statement import (including password-protected PDFs) powered by PDFBox-Android.
+• Built-in parsers for five Indian banks: Indian Bank, ICICI Bank, HDFC Bank, SBI, and Axis Bank.
+• Duplicate transaction protection and opening/closing balance reconciliation checks.
+• Safe import history management that keeps linked transfers and loans consistent when deleting an import.
+• Reports with net cash flow, Categories vs Payees breakdowns, multi-month comparisons, 50/30/20 Insights view, and a calendar spending heatmap.
+• Payee controls: rename, smart-merge duplicates, fix Merchant vs Person tags, and tap unrecognized entries to name and save reusable rules.
+• Custom categorization rules alongside built-in keyword rules (your rules always win).
+• Monthly budgets, savings goals, recurring bills/subscriptions with overdue catch-up, and loan/EMI amortization and prepayment tools.
+• Automatic transfer pair detection across accounts and grouped financial events for lent/repaid amounts.
+• Built-in calculator keypad supporting +, −, ×, ÷, and % expressions right inside numeric fields.
+• Home screen spending widget, launcher quick-add shortcuts, and a data quality audit dashboard.
+• Local export to CSV or PDF, plus full local backup and restore.

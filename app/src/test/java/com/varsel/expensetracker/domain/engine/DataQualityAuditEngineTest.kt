@@ -71,6 +71,8 @@ class DataQualityAuditEngineTest {
                 override suspend fun getAllSnapshots(): List<StatementSnapshotEntity> = emptyList()
                 override fun observeAllSnapshots(): Flow<List<StatementSnapshotEntity>> = emptyFlow()
                 override suspend fun deleteSnapshotById(id: Long) {}
+                override suspend fun clearTransferLinksForSnapshot(snapshotId: Long) {}
+                override suspend fun clearOrphanedTransferLinks() {}
                 override suspend fun deleteTransactionsForSnapshot(snapshotId: Long) {}
             },
             recurringItemDao = object : RecurringItemDao {

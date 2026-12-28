@@ -65,6 +65,37 @@ interface StatementSnapshotDao {
 
     @Query(
         """
+        UPDATE transactions
+        SET transferLinkId = NULL
+        WHERE transferLinkId IN (
+            SELECT transferLinkId
+            FROM transactions
+            WHERE statementSnapshotId = :snapshotId
+              AND transferLinkId IS NOT NULL
+        )
+        AND transferLinkId IS NOT NULL
+        """
+    )
+    suspend fun clearTransferLinksForSnapshot(snapshotId: Long)
+
+    @Query(
+        """
+        UPDATE transactions
+        SET transferLinkId = NULL
+        WHERE transferLinkId IS NOT NULL
+          AND transferLinkId IN (
+              SELECT transferLinkId
+              FROM transactions
+              WHERE transferLinkId IS NOT NULL
+              GROUP BY transferLinkId
+              HAVING COUNT(*) < 2
+          )
+        """
+    )
+    suspend fun clearOrphanedTransferLinks()
+
+    @Query(
+        """
         DELETE FROM transactions
         WHERE statementSnapshotId = :snapshotId
         """

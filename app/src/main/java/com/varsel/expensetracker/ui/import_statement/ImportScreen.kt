@@ -229,7 +229,7 @@ fun ImportScreen(
                     IdleImportContent(
                         history = importHistory,
                         onSelectFileClick = {
-                            launcher.launch(arrayOf("application/pdf", "image/*"))
+                            launcher.launch(arrayOf("application/pdf"))
                         },
                         onSnapshotClick = { snapshot ->
                             selectedSnapshotForDetail = snapshot
@@ -310,7 +310,7 @@ fun ImportScreen(
                         onSelectAnother = {
                             showTransactionReview = false
                             viewModel.resetState()
-                            launcher.launch(arrayOf("application/pdf", "image/*"))
+                            launcher.launch(arrayOf("application/pdf"))
                         }
                     )
                 }
