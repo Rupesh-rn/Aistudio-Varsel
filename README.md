@@ -1,10 +1,8 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable/img_app_icon.png" alt="VarSel Expense Tracker icon" width="116" height="116" />
+<img src="docs/banner.jpg" alt="VarSel Expense Tracker — Offline-First Personal Finance for Android" width="100%" />
 
 # VarSel Expense Tracker
-
-**An offline-first, privacy-focused personal finance and bank statement tracker for Android.**
 
 Read your bank statements directly on your device, auto-categorize transactions, track budgets, loans, payees, and cash flow — with **no server, no ads, no tracking, and zero internet permission**.
 
