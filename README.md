@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/banner.jpg" alt="VarSel Expense Tracker — Offline-First Personal Finance for Android" width="100%" />
+<img src="docs/featureGraphic.png" alt="VarSel Expense Tracker — Offline-First Personal Finance for Android" width="100%" />
 
 # VarSel Expense Tracker
 
