@@ -1,4 +1,4 @@
-VarSel Expense Tracker is an offline-first, privacy-focused personal finance app for Android. Import your bank e-statements directly on your device, automatically categorize transactions, and track cash flow, budgets, payees, loans, and recurring bills — with zero internet permission, no ads, and no tracking.
+Varsel Expense Tracker is an offline-first, privacy-focused personal finance app for Android. Import your bank e-statements directly on your device, automatically categorize transactions, and track cash flow, budgets, payees, loans, and recurring bills — with zero internet permission, no ads, and no tracking.
 
 Privacy and security first:
 • No INTERNET permission in the app manifest — your financial data cannot leave your device.
