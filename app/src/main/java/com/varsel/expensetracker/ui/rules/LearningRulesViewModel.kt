@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.varsel.expensetracker.category.RuleApplicationMatcher
 import com.varsel.expensetracker.data.local.dao.CategoryDao
 import com.varsel.expensetracker.data.local.dao.CustomRuleDao
+import com.varsel.expensetracker.data.local.dao.PayeeRuleDao
 import com.varsel.expensetracker.data.local.dao.TransactionDao
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.local.entity.CustomRuleEntity
+import com.varsel.expensetracker.data.local.entity.PayeeRuleEntity
 import com.varsel.expensetracker.data.local.entity.TransactionEntity
 import com.varsel.expensetracker.data.repository.CustomRuleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,7 +20,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
+
+enum class LearningRulesTab {
+    TRANSACTION_RULES,
+    PAYEE_RULES
+}
 
 data class RuleApplyPreviewState(
     val targetRule: CustomRuleEntity? = null,
@@ -46,9 +54,12 @@ data class RuleApplyPreviewState(
 }
 
 data class LearningRulesUiState(
+    val selectedTab: LearningRulesTab = LearningRulesTab.TRANSACTION_RULES,
     val allCategories: List<CategoryEntity> = emptyList(),
     val customRules: List<CustomRuleEntity> = emptyList(),
+    val payeeRules: List<PayeeRuleEntity> = emptyList(),
     val totalRuleCount: Int = 0,
+    val totalPayeeRuleCount: Int = 0,
     val searchQuery: String = "",
     val isLoading: Boolean = true,
     val applyPreview: RuleApplyPreviewState? = null,
@@ -60,14 +71,17 @@ class LearningRulesViewModel @Inject constructor(
     private val categoryDao: CategoryDao,
     private val customRuleDao: CustomRuleDao,
     private val customRuleRepository: CustomRuleRepository,
+    private val payeeRuleDao: PayeeRuleDao,
     private val transactionDao: TransactionDao
 ) : ViewModel() {
 
+    private val _selectedTab = MutableStateFlow(LearningRulesTab.TRANSACTION_RULES)
     private val _searchQuery = MutableStateFlow("")
     private val _applyPreview = MutableStateFlow<RuleApplyPreviewState?>(null)
     private val _feedbackMessage = MutableStateFlow<String?>(null)
 
     private data class ExtraUiState(
+        val selectedTab: LearningRulesTab,
         val searchQuery: String,
         val applyPreview: RuleApplyPreviewState?,
         val feedbackMessage: String?
@@ -76,23 +90,36 @@ class LearningRulesViewModel @Inject constructor(
     val uiState: StateFlow<LearningRulesUiState> = combine(
         categoryDao.getAllCategories(),
         customRuleDao.getAllRules(),
-        combine(_searchQuery, _applyPreview, _feedbackMessage, ::ExtraUiState)
-    ) { categories, rules, extra ->
-        val query = extra.searchQuery.trim().lowercase()
+        payeeRuleDao.getAllRules(),
+        combine(_selectedTab, _searchQuery, _applyPreview, _feedbackMessage, ::ExtraUiState)
+    ) { categories, rules, payeeRules, extra ->
+        val query = extra.searchQuery.trim().lowercase(Locale.ENGLISH)
         val filteredRules = if (query.isBlank()) {
             rules
         } else {
             rules.filter {
-                it.pattern.lowercase().contains(query) ||
-                    it.displayDescription.lowercase().contains(query) ||
-                    it.categoryName.lowercase().contains(query)
+                it.pattern.lowercase(Locale.ENGLISH).contains(query) ||
+                    it.displayDescription.lowercase(Locale.ENGLISH).contains(query) ||
+                    it.categoryName.lowercase(Locale.ENGLISH).contains(query)
+            }
+        }
+        val filteredPayeeRules = if (query.isBlank()) {
+            payeeRules
+        } else {
+            payeeRules.filter {
+                it.patternKey.lowercase(Locale.ENGLISH).contains(query) ||
+                    it.displayName.orEmpty().lowercase(Locale.ENGLISH).contains(query) ||
+                    it.payeeType.orEmpty().lowercase(Locale.ENGLISH).contains(query)
             }
         }
 
         LearningRulesUiState(
+            selectedTab = extra.selectedTab,
             allCategories = categories,
             customRules = filteredRules,
+            payeeRules = filteredPayeeRules,
             totalRuleCount = rules.size,
+            totalPayeeRuleCount = payeeRules.size,
             searchQuery = extra.searchQuery,
             isLoading = false,
             applyPreview = extra.applyPreview,
@@ -103,6 +130,10 @@ class LearningRulesViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = LearningRulesUiState(isLoading = true)
     )
+
+    fun selectTab(tab: LearningRulesTab) {
+        _selectedTab.value = tab
+    }
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
@@ -132,9 +163,9 @@ class LearningRulesViewModel @Inject constructor(
                     categoryName = cleanedCategory
                 )
                 _feedbackMessage.value = if (existed) {
-                    "Updated existing rule for \"$normalizedPattern\""
+                    "Updated existing transaction rule for \"$normalizedPattern\""
                 } else {
-                    "Smart rule saved for \"$normalizedPattern\""
+                    "Transaction rule saved for \"$normalizedPattern\""
                 }
             } else {
                 val conflict = customRuleDao.findRuleByPattern(normalizedPattern)
@@ -154,7 +185,7 @@ class LearningRulesViewModel @Inject constructor(
                             categoryName = cleanedCategory
                         )
                     )
-                    _feedbackMessage.value = "Merged rule into existing pattern \"$normalizedPattern\""
+                    _feedbackMessage.value = "Merged transaction rule into \"$normalizedPattern\""
                 } else {
                     customRuleDao.updateRule(
                         CustomRuleEntity(
@@ -164,7 +195,7 @@ class LearningRulesViewModel @Inject constructor(
                             categoryName = cleanedCategory
                         )
                     )
-                    _feedbackMessage.value = "Smart rule updated for \"$normalizedPattern\""
+                    _feedbackMessage.value = "Transaction rule updated for \"$normalizedPattern\""
                 }
             }
         }
@@ -173,7 +204,51 @@ class LearningRulesViewModel @Inject constructor(
     fun deleteCustomRule(rule: CustomRuleEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             customRuleDao.deleteRule(rule)
-            _feedbackMessage.value = "Deleted rule for \"${rule.pattern}\""
+            _feedbackMessage.value = "Deleted transaction rule for \"${rule.pattern}\""
+        }
+    }
+
+    fun savePayeeRule(
+        originalKey: String?,
+        patternKey: String,
+        displayName: String?,
+        payeeType: String?
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanKey = patternKey.trim().lowercase(Locale.ENGLISH)
+            if (cleanKey.isBlank() || cleanKey == "__unrecognized__") return@launch
+            val cleanDisplay = displayName?.trim()?.takeIf { it.isNotBlank() }
+            val cleanType = payeeType?.trim()?.uppercase(Locale.ENGLISH)
+                ?.takeIf { it == "MERCHANT" || it == "PERSON" }
+            if (cleanDisplay == null && cleanType == null) {
+                _feedbackMessage.value = "Set a display name or choose Merchant/Person"
+                return@launch
+            }
+
+            val prevKey = originalKey?.trim()?.lowercase(Locale.ENGLISH)
+            if (!prevKey.isNullOrBlank() && prevKey != cleanKey) {
+                payeeRuleDao.deleteByKeys(setOf(prevKey))
+            }
+            payeeRuleDao.upsertRule(
+                PayeeRuleEntity(
+                    patternKey = cleanKey,
+                    displayName = cleanDisplay,
+                    payeeType = cleanType,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            _feedbackMessage.value = if (originalKey == null) {
+                "Payee rule saved for \"$cleanKey\""
+            } else {
+                "Payee rule updated for \"$cleanKey\""
+            }
+        }
+    }
+
+    fun deletePayeeRule(rule: PayeeRuleEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            payeeRuleDao.deleteByKeys(setOf(rule.patternKey))
+            _feedbackMessage.value = "Deleted payee rule for \"${rule.patternKey}\""
         }
     }
 

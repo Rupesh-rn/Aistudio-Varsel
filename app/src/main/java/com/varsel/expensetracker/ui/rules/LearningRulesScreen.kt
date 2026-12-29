@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,10 +54,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -79,6 +82,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.varsel.expensetracker.data.local.entity.CategoryEntity
 import com.varsel.expensetracker.data.local.entity.CustomRuleEntity
+import com.varsel.expensetracker.data.local.entity.PayeeRuleEntity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,6 +104,12 @@ fun LearningRulesScreen(
     var showRuleDialog by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<CustomRuleEntity?>(null) }
     var ruleToDelete by remember { mutableStateOf<CustomRuleEntity?>(null) }
+
+    var showPayeeRuleDialog by remember { mutableStateOf(false) }
+    var editingPayeeRule by remember { mutableStateOf<PayeeRuleEntity?>(null) }
+    var payeeRuleToDelete by remember { mutableStateOf<PayeeRuleEntity?>(null) }
+
+    val isTransactionTab = uiState.selectedTab == LearningRulesTab.TRANSACTION_RULES
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -130,11 +140,18 @@ fun LearningRulesScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
-                    editingRule = null
-                    showRuleDialog = true
+                    if (isTransactionTab) {
+                        editingRule = null
+                        showRuleDialog = true
+                    } else {
+                        editingPayeeRule = null
+                        showPayeeRuleDialog = true
+                    }
                 },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Add Smart Rule") },
+                text = {
+                    Text(if (isTransactionTab) "Add Transaction Rule" else "Add Payee Rule")
+                },
                 modifier = Modifier.testTag("add_learning_rule_fab")
             )
         }
@@ -144,12 +161,32 @@ fun LearningRulesScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            PrimaryTabRow(
+                selectedTabIndex = uiState.selectedTab.ordinal,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Tab(
+                    selected = isTransactionTab,
+                    onClick = { viewModel.selectTab(LearningRulesTab.TRANSACTION_RULES) },
+                    text = { Text("Transaction (${uiState.totalRuleCount})") },
+                    icon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null) },
+                    modifier = Modifier.testTag("learning_rules_transaction_tab")
+                )
+                Tab(
+                    selected = !isTransactionTab,
+                    onClick = { viewModel.selectTab(LearningRulesTab.PAYEE_RULES) },
+                    text = { Text("Payees (${uiState.totalPayeeRuleCount})") },
+                    icon = { Icon(Icons.Default.Storefront, contentDescription = null) },
+                    modifier = Modifier.testTag("learning_rules_payee_tab")
+                )
+            }
+
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -164,7 +201,7 @@ fun LearningRulesScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AutoFixHigh,
+                            imageVector = if (isTransactionTab) Icons.Default.AutoFixHigh else Icons.Default.Storefront,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
@@ -172,12 +209,20 @@ fun LearningRulesScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${uiState.totalRuleCount} active auto-categorization rule${if (uiState.totalRuleCount == 1) "" else "s"}",
+                            text = if (isTransactionTab) {
+                                "${uiState.totalRuleCount} transaction import rule${if (uiState.totalRuleCount == 1) "" else "s"}"
+                            } else {
+                                "${uiState.totalPayeeRuleCount} report payee rule${if (uiState.totalPayeeRuleCount == 1) "" else "s"}"
+                            },
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Automatically match patterns during future statement imports.",
+                            text = if (isTransactionTab) {
+                                "Saved from Transaction Details · Auto-assigns category & optional title on future imports."
+                            } else {
+                                "Saved from Reports → Payees · Renames, merges & classifies Merchant/Person in Reports."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -188,7 +233,15 @@ fun LearningRulesScreen(
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::updateSearchQuery,
-                placeholder = { Text("Search patterns, titles or categories...") },
+                placeholder = {
+                    Text(
+                        if (isTransactionTab) {
+                            "Search patterns, titles or categories..."
+                        } else {
+                            "Search UPI IDs, names or Merchant/Person..."
+                        }
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -214,23 +267,43 @@ fun LearningRulesScreen(
                     .testTag("learning_rules_search_input")
             )
 
-            CustomRulesListView(
-                rules = uiState.customRules,
-                totalRuleCount = uiState.totalRuleCount,
-                categories = uiState.allCategories,
-                emptyMessage = if (uiState.searchQuery.isBlank()) {
-                    "No smart rules created yet."
-                } else {
-                    "No matching smart rules."
-                },
-                onApplyAll = { viewModel.previewApplyAllRules() },
-                onApplyRule = { viewModel.previewApplyRule(it) },
-                onEdit = {
-                    editingRule = it
-                    showRuleDialog = true
-                },
-                onDelete = { ruleToDelete = it }
-            )
+            when (uiState.selectedTab) {
+                LearningRulesTab.TRANSACTION_RULES -> {
+                    CustomRulesListView(
+                        rules = uiState.customRules,
+                        totalRuleCount = uiState.totalRuleCount,
+                        categories = uiState.allCategories,
+                        emptyMessage = if (uiState.searchQuery.isBlank()) {
+                            "No transaction rules created yet."
+                        } else {
+                            "No matching transaction rules."
+                        },
+                        onApplyAll = { viewModel.previewApplyAllRules() },
+                        onApplyRule = { viewModel.previewApplyRule(it) },
+                        onEdit = {
+                            editingRule = it
+                            showRuleDialog = true
+                        },
+                        onDelete = { ruleToDelete = it }
+                    )
+                }
+
+                LearningRulesTab.PAYEE_RULES -> {
+                    PayeeRulesListView(
+                        rules = uiState.payeeRules,
+                        emptyMessage = if (uiState.searchQuery.isBlank()) {
+                            "No payee rules yet.\nRename, merge, or mark a payee in Reports → Payees, or tap Add Payee Rule."
+                        } else {
+                            "No matching payee rules."
+                        },
+                        onEdit = {
+                            editingPayeeRule = it
+                            showPayeeRuleDialog = true
+                        },
+                        onDelete = { payeeRuleToDelete = it }
+                    )
+                }
+            }
         }
     }
 
@@ -255,12 +328,32 @@ fun LearningRulesScreen(
         )
     }
 
+    if (showPayeeRuleDialog) {
+        AddEditPayeeRuleDialog(
+            initialRule = editingPayeeRule,
+            onDismiss = {
+                showPayeeRuleDialog = false
+                editingPayeeRule = null
+            },
+            onSave = { originalKey, patternKey, displayName, payeeType ->
+                viewModel.savePayeeRule(
+                    originalKey = originalKey,
+                    patternKey = patternKey,
+                    displayName = displayName,
+                    payeeType = payeeType
+                )
+                showPayeeRuleDialog = false
+                editingPayeeRule = null
+            }
+        )
+    }
+
     ruleToDelete?.let { rule ->
         AlertDialog(
             onDismissRequest = { ruleToDelete = null },
-            title = { Text("Delete Smart Rule") },
+            title = { Text("Delete Transaction Rule") },
             text = {
-                Text("Are you sure you want to delete the rule for pattern \"${rule.pattern}\"?")
+                Text("Are you sure you want to delete the transaction rule for pattern \"${rule.pattern}\"?")
             },
             confirmButton = {
                 Button(
@@ -277,6 +370,34 @@ fun LearningRulesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { ruleToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    payeeRuleToDelete?.let { rule ->
+        AlertDialog(
+            onDismissRequest = { payeeRuleToDelete = null },
+            title = { Text("Delete Payee Rule") },
+            text = {
+                Text("Are you sure you want to delete the payee rule for \"${rule.patternKey}\"? Reports will revert to automatic extraction for this key.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deletePayeeRule(rule)
+                        payeeRuleToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { payeeRuleToDelete = null }) {
                     Text("Cancel")
                 }
             }
@@ -704,8 +825,14 @@ private fun AddEditRuleDialog(
                     .padding(20.dp)
             ) {
                 Text(
-                    text = if (initialRule == null) "Add Smart Auto-Rule" else "Edit Smart Auto-Rule",
+                    text = if (initialRule == null) "Add Transaction Rule" else "Edit Transaction Rule",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Used in Transaction Details & statement imports to auto-assign category and optional title. Does not change Reports payee grouping.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
