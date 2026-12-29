@@ -18,6 +18,7 @@
       link.addEventListener("click", function () {
         nav.classList.remove("open");
         toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute("aria-label", "Open menu");
       });
     });
   }
