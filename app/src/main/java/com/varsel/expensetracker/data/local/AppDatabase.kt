@@ -11,6 +11,7 @@ import com.varsel.expensetracker.data.local.dao.FinancialEventAllocationDao
 import com.varsel.expensetracker.data.local.dao.GoalAllocationDao
 import com.varsel.expensetracker.data.local.dao.LoanAccountDao
 import com.varsel.expensetracker.data.local.dao.LoanPaymentDao
+import com.varsel.expensetracker.data.local.dao.PayeeRuleDao
 import com.varsel.expensetracker.data.local.dao.RecurringItemDao
 import com.varsel.expensetracker.data.local.dao.StatementSnapshotDao
 import com.varsel.expensetracker.data.local.dao.TransactionDao
@@ -22,6 +23,7 @@ import com.varsel.expensetracker.data.local.entity.FinancialEventAllocationEntit
 import com.varsel.expensetracker.data.local.entity.GoalAllocationEntity
 import com.varsel.expensetracker.data.local.entity.LoanAccountEntity
 import com.varsel.expensetracker.data.local.entity.LoanPaymentEntity
+import com.varsel.expensetracker.data.local.entity.PayeeRuleEntity
 import com.varsel.expensetracker.data.local.entity.RecurringItemEntity
 import com.varsel.expensetracker.data.local.entity.StatementSnapshotEntity
 import com.varsel.expensetracker.data.local.entity.TransactionEntity
@@ -43,7 +45,8 @@ import javax.inject.Provider
         LoanPaymentEntity::class,
         BudgetEntity::class,
         RecurringItemEntity::class,
-        GoalAllocationEntity::class
+        GoalAllocationEntity::class,
+        PayeeRuleEntity::class
     ],
     version = AppDatabase.DATABASE_VERSION,
     exportSchema = true
@@ -73,10 +76,12 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun goalAllocationDao(): GoalAllocationDao
 
+    abstract fun payeeRuleDao(): PayeeRuleDao
+
     companion object {
 
         const val DATABASE_NAME = "encrypted_expense_tracker.db"
-        const val DATABASE_VERSION = 27
+        const val DATABASE_VERSION = 28
 
         private fun addColumnIfMissing(
             database: SupportSQLiteDatabase,
@@ -725,6 +730,25 @@ val MIGRATION_8_9 =
                 }
             }
 
+        val MIGRATION_27_28 =
+            object : Migration(27, 28) {
+                override fun migrate(
+                    database: SupportSQLiteDatabase
+                ) {
+                    database.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS payee_rules (
+                            patternKey TEXT NOT NULL,
+                            displayName TEXT,
+                            payeeType TEXT,
+                            updatedAt INTEGER NOT NULL,
+                            PRIMARY KEY(patternKey)
+                        )
+                        """.trimIndent()
+                    )
+                }
+            }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -751,7 +775,8 @@ val MIGRATION_8_9 =
             MIGRATION_23_24,
             MIGRATION_24_25,
             MIGRATION_25_26,
-            MIGRATION_26_27
+            MIGRATION_26_27,
+            MIGRATION_27_28
         )
     }
     class SeedCallback(

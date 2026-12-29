@@ -222,11 +222,10 @@ class CategoryAndRuleImprovementsTest {
     }
 
     @Test
-    fun `category tab route argument maps learning_rules and rules to RULES tab`() {
-        assertEquals(CategoryTab.RULES, CategoryTab.fromRouteArg("rules"))
-        assertEquals(CategoryTab.RULES, CategoryTab.fromRouteArg("learning_rules"))
+    fun `category tab route argument maps income and defaults others to EXPENSES tab`() {
         assertEquals(CategoryTab.INCOME, CategoryTab.fromRouteArg("income"))
         assertEquals(CategoryTab.EXPENSES, CategoryTab.fromRouteArg(null))
         assertEquals(CategoryTab.EXPENSES, CategoryTab.fromRouteArg("expenses"))
+        assertEquals(CategoryTab.EXPENSES, CategoryTab.fromRouteArg("rules"))
     }
 }
