@@ -219,9 +219,52 @@ jobs:
           echo "Renamed AAB to: $RENAMED_AAB"
 
       # ----------------------------------------------------------------------
+      # Resolve Release Notes from Fastlane changelog (single source of truth)
+      # ----------------------------------------------------------------------
+      - name: Resolve Release Notes
+        id: notes
+        run: |
+          set -euo pipefail
+
+          VERSION_CODE="${{ steps.version.outputs.version_code }}"
+          CHANGELOG_FILE="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
+
+          if [ -s "$CHANGELOG_FILE" ]; then
+            echo "Found changelog: $CHANGELOG_FILE"
+            {
+              echo "## What's New"
+              echo ""
+              cat "$CHANGELOG_FILE"
+            } > "$RUNNER_TEMP/release-notes.md"
+            echo "has_changelog=true" >> "$GITHUB_OUTPUT"
+            echo "notes_path=$RUNNER_TEMP/release-notes.md" >> "$GITHUB_OUTPUT"
+          else
+            echo "No changelog found at $CHANGELOG_FILE; falling back to auto-generated GitHub release notes."
+            echo "has_changelog=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ----------------------------------------------------------------------
       # Create GitHub Release
       # ----------------------------------------------------------------------
-      - name: Create GitHub Release
+      - name: Create GitHub Release (from Fastlane changelog)
+        if: steps.notes.outputs.has_changelog == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: "${{ steps.version.outputs.tag_name }}"
+          name: "Varsel ${{ steps.version.outputs.tag_name }} (Build ${{ steps.version.outputs.version_code }})"
+          body_path: "${{ steps.notes.outputs.notes_path }}"
+          files: |
+            app/build/outputs/apk/release/Varsel-${{ steps.version.outputs.version_name }}.apk
+            app/build/outputs/bundle/release/Varsel-${{ steps.version.outputs.version_name }}.aab
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create GitHub Release (auto-generated fallback)
+        if: steps.notes.outputs.has_changelog != 'true'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: "${{ steps.version.outputs.tag_name }}"

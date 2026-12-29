@@ -10,6 +10,7 @@ import com.varsel.expensetracker.data.local.dao.FinancialEventAllocationDao
 import com.varsel.expensetracker.data.local.dao.GoalAllocationDao
 import com.varsel.expensetracker.data.local.dao.LoanAccountDao
 import com.varsel.expensetracker.data.local.dao.LoanPaymentDao
+import com.varsel.expensetracker.data.local.dao.PayeeRuleDao
 import com.varsel.expensetracker.data.local.dao.RecurringItemDao
 import com.varsel.expensetracker.data.local.dao.StatementSnapshotDao
 import com.varsel.expensetracker.data.local.dao.TransactionDao
@@ -143,4 +144,10 @@ object DatabaseModule {
         db: AppDatabase
     ): LoanPaymentDao =
         db.loanPaymentDao()
+
+    @Provides
+    fun providePayeeRuleDao(
+        db: AppDatabase
+    ): PayeeRuleDao =
+        db.payeeRuleDao()
 }

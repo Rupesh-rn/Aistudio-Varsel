@@ -38,6 +38,7 @@ import com.varsel.expensetracker.ui.category.CategoryTab
 import com.varsel.expensetracker.ui.quality.QualityDashboardScreen
 import com.varsel.expensetracker.ui.recurring.RecurringSubscriptionsScreen
 import com.varsel.expensetracker.ui.reports.ReportsScreen
+import com.varsel.expensetracker.ui.rules.LearningRulesScreen
 import com.varsel.expensetracker.ui.settings.SettingsScreen
 import com.varsel.expensetracker.ui.settings.data.DataManagementScreen
 import com.varsel.expensetracker.ui.settings.general.EditHomeScreen
@@ -413,7 +414,7 @@ composable(AppDestination.Reports.route) {
                     navController.navigate("categories")
                 },
                 onLearningRulesClick = {
-                    navController.navigate("categories?tab=rules")
+                    navController.navigate("learning_rules")
                 },
                 onAppearanceClick = {
                     navController.navigate("appearance")
@@ -572,9 +573,8 @@ composable(AppDestination.Reports.route) {
         }
 
         composable("learning_rules") {
-            CategoryScreen(
+            LearningRulesScreen(
                 viewModel = hiltViewModel(),
-                initialTab = CategoryTab.RULES,
                 onBackClick = {
                     navController.popBackStack()
                 }
