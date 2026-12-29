@@ -18,7 +18,8 @@ class MerchantPayeeEngineTest {
         rawDescription: String? = description,
         category: String = "Food & Dining",
         type: TransactionType = TransactionType.EXPENSE,
-        role: TransactionRole = TransactionRole.NORMAL
+        role: TransactionRole = TransactionRole.NORMAL,
+        bankName: String? = null
     ): Transaction = Transaction(
         id = id,
         amount = amount,
@@ -27,7 +28,8 @@ class MerchantPayeeEngineTest {
         rawDescription = rawDescription,
         category = category,
         dateTimestamp = 1_700_000_000_000L + id * 10_000L,
-        role = role
+        role = role,
+        bankName = bankName
     )
 
     @Test
@@ -192,5 +194,85 @@ class MerchantPayeeEngineTest {
         assertEquals(PayeeType.MERCHANT, result.payees[0].type)
         assertTrue(result.payees[0].isRenamedOrMerged)
         assertTrue(result.payees[0].isTypeOverridden)
+    }
+
+    @Test
+    fun indianBank_userModifiedDescription_stillBucketsByStructuredMerchant() {
+        val raw = "HDFC0MERUPI/Bharti Airtel Limited/XXXXX12345/airtel1paytm@hdfcbank/UPI/123456789012/recharge /BRANCH :ATM SERVICE BRANCH"
+        val editedTx = tx(
+            id = 20,
+            amount = 299.0,
+            description = "Mom Phone Bill",
+            rawDescription = raw,
+            category = "Bills & Utilities",
+            bankName = "Indian Bank"
+        )
+
+        val extracted = MerchantPayeeEngine.extract(editedTx)
+        assertEquals("Bharti Airtel Limited", extracted.displayName)
+        assertEquals("airtel1paytm@hdfcbank", extracted.unmaskedVpa)
+        assertEquals(PayeeType.MERCHANT, extracted.type)
+        assertTrue(extracted.isStructured)
+    }
+
+    @Test
+    fun indianBank_merchantBetweenSecondAndThirdSlash_extractsMerchantIgnoringEditedDescription() {
+        val prefixedIfscRaw = "WDL TFR/SBIN0016209/Indian Railways/XXXXX/bdpg2.ir@sbi/UPI/080040412345/Pay/BRANCH : ATM SERVICE BRANCH"
+        val leadingSlashRaw = "/YESB0YBLUPI/CAFE EXPRESS/XXXXX/q12345678@ybl/UPI/123456789012/lunch"
+        val nonIfscIbRaw = "UPI/P2M/SRI MURUGAN STORES/upi@okaxis/note"
+
+        val ext1 = MerchantPayeeEngine.extract(
+            tx(21, 645.0, "Weekend Trip", prefixedIfscRaw, "Fuel & Transport", bankName = "Indian Bank")
+        )
+        assertEquals("Indian Railways", ext1.displayName)
+        assertEquals("bdpg2.ir@sbi", ext1.unmaskedVpa)
+        assertEquals(PayeeType.MERCHANT, ext1.type)
+
+        val ext2 = MerchantPayeeEngine.extract(
+            tx(22, 180.0, "Team Lunch", leadingSlashRaw, "Food & Dining", bankName = "Indian Bank")
+        )
+        assertEquals("Cafe Express", ext2.displayName)
+        assertEquals("q12345678@ybl", ext2.unmaskedVpa)
+        assertEquals(PayeeType.MERCHANT, ext2.type)
+
+        val ext3 = MerchantPayeeEngine.extract(
+            tx(23, 320.0, "Weekly Groceries", nonIfscIbRaw, "Groceries", bankName = "Indian Bank")
+        )
+        assertEquals("Sri Murugan Stores", ext3.displayName)
+        assertEquals("upi@okaxis", ext3.unmaskedVpa)
+    }
+
+    @Test
+    fun manualTransaction_usesUserDescription() {
+        val manual = tx(
+            id = 24,
+            amount = 150.0,
+            description = "Corner Tea Stall",
+            rawDescription = null,
+            category = "Food & Dining"
+        )
+        val extracted = MerchantPayeeEngine.extract(manual)
+        assertEquals("Corner Tea Stall", extracted.displayName)
+    }
+
+    @Test
+    fun summarize_userModifiedDescription_doesNotCollideWithUnrelatedPayeeAliasOrType() {
+        val airtel = tx(
+            id = 25,
+            amount = 299.0,
+            description = "John",
+            rawDescription = "HDFC0MERUPI/Bharti Airtel Limited/XXXXX12345/airtel1paytm@hdfcbank/UPI/123456789012/recharge",
+            category = "Bills & Utilities",
+            bankName = "Indian Bank"
+        )
+        val overrides = PayeeOverrides(
+            displayNameAliases = mapOf("john" to "John Doe"),
+            typeOverrides = mapOf("john" to PayeeType.PERSON)
+        )
+
+        val result = MerchantPayeeEngine.summarize(listOf(airtel), overrides)
+        assertEquals(1, result.payees.size)
+        assertEquals("Bharti Airtel Limited", result.payees[0].displayName)
+        assertEquals(PayeeType.MERCHANT, result.payees[0].type)
     }
 }

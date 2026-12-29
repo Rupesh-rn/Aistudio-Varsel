@@ -6,10 +6,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.varsel.expensetracker.data.export.BackupRestoreEngine
 import com.varsel.expensetracker.data.local.AppDatabase
 import com.varsel.expensetracker.data.local.entity.LoanPaymentEntity
+import com.varsel.expensetracker.data.local.entity.PayeeRuleEntity
 import com.varsel.expensetracker.data.local.entity.StatementSnapshotEntity
 import com.varsel.expensetracker.data.local.entity.TransactionEntity
 import com.varsel.expensetracker.domain.engine.AutoTransferReconciliationEngine
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -263,9 +265,31 @@ class DeleteImportSafetyTest {
             )
         )
 
+        db.payeeRuleDao().upsertRule(
+            PayeeRuleEntity(
+                patternKey = "q12345678@ybl",
+                displayName = "Cafe Global",
+                payeeType = "MERCHANT",
+                updatedAt = 12_345L
+            )
+        )
+
         val backupEngine = BackupRestoreEngine(db)
         val json = backupEngine.createBackupPayload()
         assertTrue(backupEngine.restoreDatabase(json))
+
+        val restoredRules = db.payeeRuleDao().getAllRulesList()
+        assertEquals(1, restoredRules.size)
+        assertEquals("q12345678@ybl", restoredRules.first().patternKey)
+        assertEquals("Cafe Global", restoredRules.first().displayName)
+        assertEquals("MERCHANT", restoredRules.first().payeeType)
+        assertEquals(12_345L, restoredRules.first().updatedAt)
+
+        // Older backups without payeeRules should restore cleanly without crashing.
+        val legacyRoot = JSONObject(json)
+        legacyRoot.getJSONObject("data").remove("payeeRules")
+        assertTrue(backupEngine.restoreDatabase(legacyRoot.toString()))
+        assertTrue(db.payeeRuleDao().getAllRulesList().isEmpty())
 
         val restoredRows = txDao.getAllTransactionsList()
         assertEquals(2, restoredRows.size)

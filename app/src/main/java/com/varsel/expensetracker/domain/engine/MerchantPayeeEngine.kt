@@ -151,24 +151,27 @@ object MerchantPayeeEngine {
     fun extract(transaction: Transaction): ExtractedPayee {
         return extractFromText(
             description = transaction.description,
-            rawDescription = transaction.rawDescription
+            rawDescription = transaction.rawDescription,
+            bankName = transaction.bankName
         )
     }
 
     fun extractFromText(
         description: String,
-        rawDescription: String?
+        rawDescription: String?,
+        bankName: String? = null
     ): ExtractedPayee {
         val raw = rawDescription?.trim().orEmpty()
         val desc = description.trim()
 
         val structured = if (raw.contains('/')) {
-            parseSlashSeparated(raw)
+            parseSlashSeparated(raw, bankName)
         } else {
             null
         }
 
-        // Respect clean user-edited descriptions (manual rename that isn't a raw bank string)
+        // Only fall back to a clean user-edited description when raw narration
+        // yields no structured merchant/payee name.
         val userEditedClean = desc.isNotBlank() &&
             !desc.equals(raw, ignoreCase = true) &&
             !looksNoisy(desc) &&
@@ -176,16 +179,6 @@ object MerchantPayeeEngine {
 
         if (structured != null) {
             val chosenName = when {
-                userEditedClean && structured.displayName.isNotBlank() &&
-                    normalizeKey(desc) != structured.normalizedKey -> {
-                    // User may have renamed the transaction — keep clean edited title
-                    // only if it looks like a real override rather than a parser snippet.
-                    if (raw.isNotBlank() && !raw.contains(desc, ignoreCase = true)) {
-                        formatDisplayName(desc)
-                    } else {
-                        structured.displayName
-                    }
-                }
                 structured.displayName.isNotBlank() -> structured.displayName
                 userEditedClean -> formatDisplayName(desc)
                 else -> ""
@@ -309,7 +302,7 @@ object MerchantPayeeEngine {
                 if (vpaKey != null) add(vpaKey)
                 if (normKey != null) add(normKey)
                 if (rawNorm != null) add(rawNorm)
-                if (descNorm != null) add(descNorm)
+                if (descNorm != null && !base.isStructured) add(descNorm)
             }.distinct()
 
             val aliasedName = candidateKeys.firstNotNullOfOrNull { key ->
@@ -344,7 +337,14 @@ object MerchantPayeeEngine {
                 }
             }
 
-            val explicitType = (listOfNotNull(vpaKey, finalNormKey, normKey, rawNorm, descNorm))
+            val typeLookupKeys = buildList {
+                if (vpaKey != null) add(vpaKey)
+                if (finalNormKey != null) add(finalNormKey)
+                if (normKey != null) add(normKey)
+                if (rawNorm != null) add(rawNorm)
+                if (descNorm != null && !base.isStructured) add(descNorm)
+            }
+            val explicitType = typeLookupKeys
                 .firstNotNullOfOrNull { key ->
                     typeMap[key]?.takeIf { it == PayeeType.MERCHANT || it == PayeeType.PERSON }
                 }
@@ -502,21 +502,35 @@ object MerchantPayeeEngine {
         val unmaskedVpa: String?
     )
 
-    private fun parseSlashSeparated(raw: String): ParsedSlashData? {
-        val parts = raw.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+    private fun isIndianBankName(bankName: String?): Boolean {
+        val normalized = bankName?.trim()?.lowercase(Locale.ENGLISH).orEmpty()
+        if (normalized.isEmpty()) return false
+        return normalized.contains("indian bank") || normalized == "ib" || normalized == "idib"
+    }
+
+    private fun parseSlashSeparated(raw: String, bankName: String? = null): ParsedSlashData? {
+        val rawParts = raw.split('/').map { it.trim() }
+        val parts = rawParts.filter { it.isNotEmpty() }
         if (parts.size < 2) return null
 
+        val isIndianBank = isIndianBankName(bankName)
+        val ifscIndex = parts.indexOfFirst { ifscRegex.matches(it.uppercase(Locale.ENGLISH)) }
         val firstUpper = parts[0].uppercase(Locale.ENGLISH)
-        val isIndianBankStyle = ifscRegex.matches(firstUpper)
+        val isIfscStyle = ifscIndex >= 0
         val isIciciUpiStyle = firstUpper == "UPI" && parts.size >= 3
 
-        val ifsc = if (isIndianBankStyle) firstUpper else null
+        val ifsc = if (isIfscStyle) parts[ifscIndex].uppercase(Locale.ENGLISH) else null
         val rawVpa = parts.firstOrNull { isVpa(it) }?.lowercase(Locale.ENGLISH)
         val unmaskedVpa = rawVpa?.takeIf { !isMaskedVpa(it) }
 
         val candidateName = when {
-            isIndianBankStyle -> {
-                parts.getOrNull(1)?.takeIf { isValidPayeeSegment(it) }
+            isIfscStyle -> {
+                // Covers both IFSC/MERCHANT/... and PREFIX/IFSC/MERCHANT/... (between 2nd & 3rd slash)
+                parts.getOrNull(ifscIndex + 1)?.takeIf { isValidPayeeSegment(it) }
+            }
+            isIndianBank && rawParts.size >= 3 -> {
+                // Indian Bank fallback when merchant sits between the 2nd and 3rd slash
+                rawParts[2].takeIf { isValidPayeeSegment(it) }
             }
             isIciciUpiStyle -> {
                 parts.getOrNull(1)?.takeIf { isValidPayeeSegment(it) }

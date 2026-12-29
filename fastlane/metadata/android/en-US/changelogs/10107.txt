@@ -1,0 +1,5 @@
+- Improved payee bucketing for Indian Bank statements so merchant names are extracted from the bank narration (including entries placed between the second and third slash) instead of user-edited transaction descriptions.
+- Prevented edited transaction descriptions from accidentally matching unrelated payee aliases or Merchant/Person overrides.
+- Moved payee renames, merges, and Merchant/People overrides into the encrypted database (with automatic one-time migration) so Backup & Restore handles them atomically.
+- Moved Smart Rules out of Categories into its own dedicated Learning Rules screen in Settings.
+- Split Learning Rules into separate Transaction Rules and Payee Rules tabs, with clearer edit dialogs explaining how each rule type is used.
