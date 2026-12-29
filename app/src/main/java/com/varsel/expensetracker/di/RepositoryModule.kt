@@ -1,10 +1,10 @@
 package com.varsel.expensetracker.di
 
 import com.varsel.expensetracker.data.preference.PayeeOverrideStore
-import com.varsel.expensetracker.data.preference.PayeePreferences
 import com.varsel.expensetracker.data.repository.BudgetRepositoryImpl
 import com.varsel.expensetracker.data.repository.GoalAllocationRepositoryImpl
 import com.varsel.expensetracker.data.repository.LoanRepositoryImpl
+import com.varsel.expensetracker.data.repository.PayeeRuleRepository
 import com.varsel.expensetracker.data.repository.RecurringRepositoryImpl
 import com.varsel.expensetracker.data.repository.StatementSnapshotRepositoryImpl
 import com.varsel.expensetracker.data.repository.TransactionLinkGroupRepositoryImpl
@@ -90,10 +90,10 @@ abstract class RepositoryModule {
         impl: GoalAllocationRepositoryImpl
     ): GoalAllocationRepository
 
-    /** Binds [PayeePreferences] to the [PayeeOverrideStore] interface contract */
+    /** Binds [PayeeRuleRepository] to the [PayeeOverrideStore] interface contract */
     @Binds
     @Singleton
     abstract fun bindPayeeOverrideStore(
-        impl: PayeePreferences
+        impl: PayeeRuleRepository
     ): PayeeOverrideStore
 }

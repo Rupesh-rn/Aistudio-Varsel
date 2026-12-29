@@ -48,6 +48,7 @@ class BackupRestoreEngine @Inject constructor(
         val rules = database.customRuleDao().getAllRulesList()
         val groups = database.transactionLinkGroupDao().getAllGroupsList()
         val goalAllocations = database.goalAllocationDao().getAllAllocationsList()
+        val payeeRules = database.payeeRuleDao().getAllRulesList()
 
         val root = JSONObject()
         root.put("format", "VARSEL_BACKUP")
@@ -280,6 +281,19 @@ class BackupRestoreEngine @Inject constructor(
             grpArray.put(obj)
         }
         dataObj.put("transactionLinkGroups", grpArray)
+
+        // Payee Rules (aliases, merges, Merchant/People overrides)
+        val payeeRulesArray = JSONArray()
+        for (rule in payeeRules) {
+            val obj = JSONObject().apply {
+                put("patternKey", rule.patternKey)
+                putOpt("displayName", rule.displayName)
+                putOpt("payeeType", rule.payeeType)
+                put("updatedAt", rule.updatedAt)
+            }
+            payeeRulesArray.put(obj)
+        }
+        dataObj.put("payeeRules", payeeRulesArray)
 
         root.put("data", dataObj)
 
@@ -671,6 +685,32 @@ class BackupRestoreEngine @Inject constructor(
                 }
                 if (list.isNotEmpty()) {
                     database.goalAllocationDao().insertAllocations(list)
+                }
+            }
+
+            // Step 13: Restore Payee Rules atomically inside the Room transaction
+            val payeeRulesArray = dataObj.optJSONArray("payeeRules")
+            if (payeeRulesArray != null) {
+                val list = mutableListOf<PayeeRuleEntity>()
+                for (i in 0 until payeeRulesArray.length()) {
+                    val o = payeeRulesArray.getJSONObject(i)
+                    val patternKey = o.optString("patternKey", "").trim().lowercase(Locale.ENGLISH)
+                    if (patternKey.isBlank()) continue
+                    val displayName = o.optStringOrNull("displayName")?.trim()?.takeIf { it.isNotBlank() }
+                    val rawType = o.optStringOrNull("payeeType")?.trim()?.uppercase(Locale.ENGLISH)
+                    val payeeType = rawType?.takeIf { it == "MERCHANT" || it == "PERSON" }
+                    if (displayName == null && payeeType == null) continue
+                    list.add(
+                        PayeeRuleEntity(
+                            patternKey = patternKey,
+                            displayName = displayName,
+                            payeeType = payeeType,
+                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                if (list.isNotEmpty()) {
+                    database.payeeRuleDao().upsertRules(list)
                 }
             }
         }
