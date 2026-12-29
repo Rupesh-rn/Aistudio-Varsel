@@ -18,36 +18,76 @@ data class ChangelogRelease(
     val items: List<ChangelogItem>
 )
 
-object ChangelogCatalog {
-    val allReleases: List<ChangelogRelease> = listOf(
-        ChangelogRelease(
-            versionCode = 10106,
-            versionName = "1.1.6",
-            headline = "Highlights in this update",
-            items = listOf(
-                ChangelogItem(
-                    type = ChangeType.NEW,
-                    text = "Built-in calculator keypad with % operator and live result right inside the = button"
-                ),
-                ChangelogItem(
-                    type = ChangeType.NEW,
-                    text = "Screen Privacy & Recents blur toggle in General Settings"
-                ),
-                ChangelogItem(
-                    type = ChangeType.NEW,
-                    text = "Launcher quick-add shortcuts and home screen spending widget"
-                ),
-                ChangelogItem(
-                    type = ChangeType.IMPROVED,
-                    text = "Smarter statement description cleanup"
-                ),
-                ChangelogItem(
-                    type = ChangeType.IMPROVED,
-                    text = "Monthly affordability & budget polish"
-                )
-            )
-        )
+object FastlaneChangelogParser {
+    private val bulletPrefixRegex = Regex("""^[•\-*·–—]\s+""")
+    private val explicitTagRegex = Regex("""^\[(new|improved|fixed)]\s+(.+)$""", RegexOption.IGNORE_CASE)
+    private val leadingWordRegex = Regex("""^([A-Za-z]+)\b""")
+
+    private val newKeywords = setOf(
+        "add", "added", "new", "introduce", "introduced", "launch", "launched", "support", "supports"
     )
+    private val fixedKeywords = setOf(
+        "fix", "fixed", "resolve", "resolved", "prevent", "prevented", "correct", "corrected", "patch", "patched", "bug"
+    )
+
+    fun versionNameFromCode(versionCode: Int): String {
+        val major = versionCode / 10000
+        val minor = (versionCode / 100) % 100
+        val patch = versionCode % 100
+        return "$major.$minor.$patch"
+    }
+
+    fun parseRelease(versionCode: Int, rawText: String): ChangelogRelease? {
+        val items = rawText
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { line -> line.replaceFirst(bulletPrefixRegex, "").trim() }
+            .filter { it.isNotEmpty() }
+            .map { parseItem(it) }
+            .toList()
+
+        if (items.isEmpty()) return null
+
+        return ChangelogRelease(
+            versionCode = versionCode,
+            versionName = versionNameFromCode(versionCode),
+            headline = "Highlights in this update",
+            items = items
+        )
+    }
+
+    fun parseAll(entries: Map<Int, String>): List<ChangelogRelease> {
+        return entries
+            .mapNotNull { (versionCode, rawText) -> parseRelease(versionCode, rawText) }
+            .sortedByDescending { it.versionCode }
+    }
+
+    private fun parseItem(line: String): ChangelogItem {
+        val tagMatch = explicitTagRegex.matchEntire(line)
+        if (tagMatch != null) {
+            val type = when (tagMatch.groupValues[1].lowercase()) {
+                "new" -> ChangeType.NEW
+                "fixed" -> ChangeType.FIXED
+                else -> ChangeType.IMPROVED
+            }
+            return ChangelogItem(type = type, text = tagMatch.groupValues[2].trim())
+        }
+
+        val firstWord = leadingWordRegex.find(line)?.groupValues?.get(1)?.lowercase().orEmpty()
+        val type = when {
+            firstWord in newKeywords -> ChangeType.NEW
+            firstWord in fixedKeywords -> ChangeType.FIXED
+            else -> ChangeType.IMPROVED
+        }
+        return ChangelogItem(type = type, text = line)
+    }
+}
+
+object ChangelogCatalog {
+    val allReleases: List<ChangelogRelease> by lazy {
+        FastlaneChangelogParser.parseAll(GeneratedFastlaneChangelogs.entries)
+    }
 
     fun unreadReleases(
         lastSeenVersionCode: Int,

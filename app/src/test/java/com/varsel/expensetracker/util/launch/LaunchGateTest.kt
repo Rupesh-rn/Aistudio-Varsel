@@ -129,7 +129,52 @@ class LaunchGateTest {
     }
 
     @Test
-    fun defaultCatalogContainsCurrentRelease10106() {
+    fun defaultCatalogLoadsFastlaneReleases() {
         assertTrue(ChangelogCatalog.allReleases.any { it.versionCode == 10106 && it.versionName == "1.1.6" })
+        assertTrue(ChangelogCatalog.allReleases.any { it.versionCode == 10107 && it.versionName == "1.1.7" })
+        assertTrue(ChangelogCatalog.allReleases.any { it.versionCode == 10108 && it.versionName == "1.1.8" })
+    }
+
+    @Test
+    fun fastlaneParserHandlesBulletsTagsAndClassification() {
+        val release = FastlaneChangelogParser.parseRelease(
+            versionCode = 10108,
+            rawText = """
+                • Added payee rules tab
+                - Fixed backup restore crash
+                * [New] Custom theme picker
+                [Fixed] Minor layout glitch
+                Improved chart scrolling
+                
+            """.trimIndent()
+        )!!
+
+        assertEquals(10108, release.versionCode)
+        assertEquals("1.1.8", release.versionName)
+        assertEquals(
+            listOf(
+                ChangelogItem(ChangeType.NEW, "Added payee rules tab"),
+                ChangelogItem(ChangeType.FIXED, "Fixed backup restore crash"),
+                ChangelogItem(ChangeType.NEW, "Custom theme picker"),
+                ChangelogItem(ChangeType.FIXED, "Minor layout glitch"),
+                ChangelogItem(ChangeType.IMPROVED, "Improved chart scrolling")
+            ),
+            release.items
+        )
+    }
+
+    @Test
+    fun upgradeFrom10107To10108ShowsOnly10108() {
+        val decision = LaunchGateEvaluator.evaluate(
+            hasCompletedWelcome = true,
+            lastSeenVersionCode = 10107,
+            currentVersionCode = 10108,
+            hasExistingUserData = true
+        )
+
+        assertTrue(decision is LaunchGateDecision.ShowChangelog)
+        val changelog = decision as LaunchGateDecision.ShowChangelog
+        assertEquals(listOf(10108), changelog.releases.map { it.versionCode })
+        assertEquals("1.1.8", changelog.releases.first().versionName)
     }
 }

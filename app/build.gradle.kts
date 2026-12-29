@@ -1,4 +1,13 @@
 import java.util.Properties
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     alias(libs.plugins.android.application)
@@ -162,6 +171,79 @@ kotlin {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
     arg("room.incremental", "true")
+}
+
+@CacheableTask
+abstract class GenerateFastlaneChangelogsTask : DefaultTask() {
+    @get:InputDirectory
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val changelogsDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val outDir = outputDir.get().asFile
+        if (outDir.exists()) outDir.deleteRecursively()
+        val pkgDir = outDir.resolve("com/varsel/expensetracker/util/launch")
+        pkgDir.mkdirs()
+
+        val sourceDir = changelogsDir.orNull?.asFile
+        val files = sourceDir
+            ?.takeIf { it.exists() }
+            ?.listFiles { file ->
+                file.isFile &&
+                    file.extension.equals("txt", ignoreCase = true) &&
+                    file.nameWithoutExtension.toIntOrNull() != null
+            }
+            ?.sortedByDescending { it.nameWithoutExtension.toInt() }
+            .orEmpty()
+
+        val builder = StringBuilder()
+        builder.appendLine("package com.varsel.expensetracker.util.launch")
+        builder.appendLine()
+        builder.appendLine("// Auto-generated from fastlane/metadata/android/en-US/changelogs/*.txt")
+        builder.appendLine("// Do not edit manually; update the Fastlane changelog files instead.")
+        builder.appendLine("internal object GeneratedFastlaneChangelogs {")
+        builder.appendLine("    val entries: Map<Int, String> = linkedMapOf(")
+        files.forEachIndexed { index, file ->
+            val versionCode = file.nameWithoutExtension.toInt()
+            val rawText = file.readText(Charsets.UTF_8)
+            val escaped = rawText
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("$", "\\$")
+                .replace("\r\n", "\\n")
+                .replace("\r", "\\n")
+                .replace("\n", "\\n")
+            val suffix = if (index < files.lastIndex) "," else ""
+            builder.appendLine("        $versionCode to \"$escaped\"$suffix")
+        }
+        builder.appendLine("    )")
+        builder.appendLine("}")
+
+        pkgDir.resolve("GeneratedFastlaneChangelogs.kt").writeText(builder.toString(), Charsets.UTF_8)
+    }
+}
+
+val fastlaneChangelogsDir = rootProject.layout.projectDirectory.dir("fastlane/metadata/android/en-US/changelogs")
+
+androidComponents {
+    onVariants { variant ->
+        val taskName = "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}FastlaneChangelogs"
+        val taskProvider = tasks.register<GenerateFastlaneChangelogsTask>(taskName) {
+            if (fastlaneChangelogsDir.asFile.exists()) {
+                changelogsDir.set(fastlaneChangelogsDir)
+            }
+            outputDir.set(layout.buildDirectory.dir("generated/source/changelogs/${variant.name}"))
+        }
+        variant.sources.kotlin?.addGeneratedSourceDirectory(
+            taskProvider,
+            GenerateFastlaneChangelogsTask::outputDir
+        )
+    }
 }
 
 dependencies {
