@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#DA291C"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Iconic golden arches -->
+    <path
+        android:fillColor="#FFC72C"
+        android:pathData="M8,38 C8.6,22.2 12.6,11.5 17.8,11.5 C21,11.5 23.2,17.2 24,25.2 C24.8,17.2 27,11.5 30.2,11.5 C35.4,11.5 39.4,22.2 40,38 L35.2,38 C34.8,25 32.4,16.4 30.1,16.4 C27.8,16.4 26.2,23.2 25.8,34.5 L22.2,34.5 C21.8,23.2 20.2,16.4 17.9,16.4 C15.6,16.4 13.2,25 12.8,38 Z" />
+</vector>

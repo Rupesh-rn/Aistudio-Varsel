@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#0F3CC9"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Outer crisp circle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,6 A18,18 0,1 1 23.99,6 Z" />
+    <!-- Inner blue disk -->
+    <path
+        android:fillColor="#0F3CC9"
+        android:pathData="M24,9.5 A14.5,14.5 0,1 1 23.99,9.5 Z" />
+    <!-- Bold geometric Jio J mark + dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M20.5,15 L25,15 L25,27.2 C25,31.4 22.4,34 18.2,34 C16,34 14.3,33.4 13.2,32.3 L15.2,28.9 C15.9,29.5 16.8,29.9 17.8,29.9 C19.5,29.9 20.5,28.9 20.5,26.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29.8,14.5 A2.6,2.6 0,1 1 29.79,14.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27.6,20.2 L32,20.2 L32,33 L27.6,33 Z" />
+</vector>

@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#3C006B"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Coral lightning speed accent behind Z -->
+    <path
+        android:fillColor="#FF3269"
+        android:pathData="M13,13 L35,13 L25.5,24 L35,35 L13,35 L22.5,24 Z" />
+    <!-- Crisp white Z mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M13,13 L35,13 L35,18.2 L20.6,29.8 L35,29.8 L35,35 L13,35 L13,29.8 L27.4,18.2 L13,18.2 Z" />
+</vector>

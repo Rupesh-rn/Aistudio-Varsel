@@ -116,7 +116,9 @@ private fun resolveCategoryColor(category: CategoryEntity): Color {
     if (hex.isNotBlank()) {
         try {
             return Color(android.graphics.Color.parseColor(hex))
-        } catch (_: Exception) {}
+        } catch (_: IllegalArgumentException) {
+            // Fall back to the built-in category palette when the stored color hex is malformed.
+        }
     }
     return CategoryPalette.colorFor(category.name)
 }

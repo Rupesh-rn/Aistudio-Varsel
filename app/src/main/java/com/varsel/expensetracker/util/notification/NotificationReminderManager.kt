@@ -8,12 +8,20 @@ import com.varsel.expensetracker.data.local.dao.StatementSnapshotDao
 import com.varsel.expensetracker.data.preference.NotificationPreferencesRepository
 import com.varsel.expensetracker.domain.model.loan.LoanStatus
 import com.varsel.expensetracker.domain.repository.LoanRepository
+import com.varsel.expensetracker.util.SafeLog
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,9 +33,9 @@ class NotificationReminderManager @Inject constructor(
     private val statementSnapshotDao: StatementSnapshotDao
 ) {
 
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun checkAndTriggerReminders() {
+    fun checkAndTriggerReminders(onComplete: (() -> Unit)? = null) {
         scope.launch {
             try {
                 val config = notificationPreferencesRepository.notificationConfig.first()
@@ -44,8 +52,12 @@ class NotificationReminderManager @Inject constructor(
                         notifiedKeys = config.notifiedEmiKeys
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                SafeLog.e("NotificationReminder", "Failed to check reminders", e)
+            } finally {
+                onComplete?.invoke()
             }
         }
     }
@@ -73,6 +85,7 @@ class NotificationReminderManager @Inject constructor(
         val calendar = Calendar.getInstance()
         val dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH)
         val currentYearMonth = String.format(
+            Locale.US,
             "%04d-%02d",
             calendar.get(Calendar.YEAR),
             calendar.get(Calendar.MONTH) + 1
@@ -119,25 +132,13 @@ class NotificationReminderManager @Inject constructor(
         val loanSummaries = loanRepository.getAllLoansSummary().first()
         val activeLoans = loanSummaries.filter { it.loan.status == LoanStatus.ACTIVE }
 
-        val todayCalendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
 
         for (summary in activeLoans) {
             val dueTimestamp = summary.nextEmiDueDateTimestamp ?: continue
-            val dueCalendar = Calendar.getInstance().apply {
-                timeInMillis = dueTimestamp
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-
-            val diffMillis = dueCalendar.timeInMillis - todayCalendar.timeInMillis
-            val daysRemaining = (diffMillis / (24 * 60 * 60 * 1000L)).toInt()
+            val dueDate = Instant.ofEpochMilli(dueTimestamp).atZone(zone).toLocalDate()
+            val daysRemaining = ChronoUnit.DAYS.between(today, dueDate).toInt()
 
             if (daysRemaining in 0..reminderDaysBefore) {
                 val cycleKey = "loan_${summary.loan.id}_$dueTimestamp"
@@ -209,13 +210,14 @@ class NotificationReminderManager @Inject constructor(
         val loanSummaries = loanRepository.getAllLoansSummary().first()
         val firstActive = loanSummaries.firstOrNull { it.loan.status == LoanStatus.ACTIVE }
 
-        if (firstActive != null && firstActive.nextEmiDueDateTimestamp != null) {
+        val dueTimestamp = firstActive?.nextEmiDueDateTimestamp
+        if (firstActive != null && dueTimestamp != null) {
             NotificationHelper.showEmiDueNotification(
                 context = context,
                 loanId = firstActive.loan.id,
                 loanName = firstActive.loan.name,
                 emiAmount = firstActive.nextEmiAmount,
-                dueDateTimestamp = firstActive.nextEmiDueDateTimestamp!!,
+                dueDateTimestamp = dueTimestamp,
                 daysRemaining = 2,
                 isTest = true
             )

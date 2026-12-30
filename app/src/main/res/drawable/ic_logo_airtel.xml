@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#E40000"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Signature flowing white 'a' wave -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11.5,24.8 C12.5,14.5 23.5,8.5 31.2,13.2 C38.5,17.6 38.8,31.2 31.2,36.2 C25.2,40.1 17.5,38.4 13.8,33.5 C12.4,31.6 13.5,28.8 15.8,29.5 C17.8,30.1 19.6,32.6 23.4,32.8 C27.8,33 30.8,29.8 30.4,25 C30,20.2 26.8,17.4 23.2,17.7 C19.8,18 17.6,20.5 16.6,24 C16,26 11.2,27.5 11.5,24.8 Z" />
+    <path
+        android:fillColor="#E40000"
+        android:pathData="M24.2,22.2 C26.6,22.2 27.9,24.1 27.3,26.6 C26.8,28.7 25.1,29.8 23.2,29.6 C21,29.4 19.8,27.7 20.3,25.5 C20.8,23.4 22.3,22.2 24.2,22.2 Z" />
+</vector>

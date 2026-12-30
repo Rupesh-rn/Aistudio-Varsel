@@ -1,5 +1,6 @@
 package com.varsel.expensetracker.parser
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -76,7 +77,9 @@ class BankDetector @Inject constructor(
                 runBlocking {
                     accountHistoryMatcher.matchBankByAccountHistory(rawText)
                 }
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 null
             }
 
@@ -132,7 +135,14 @@ class BankDetector @Inject constructor(
         )
 
         for ((bankName, cues) in knownSupportedBankCues) {
-            if (cues.any { cue -> headerText.contains(cue) }) {
+            val matched = cues.any { cue ->
+                if (cue == "SBI") {
+                    SBI_WORD_REGEX.containsMatchIn(headerText)
+                } else {
+                    headerText.contains(cue)
+                }
+            }
+            if (matched) {
                 return BankDetectionResult.UnsupportedFormat(
                     bankName = bankName,
                     reason = "This $bankName statement format is not supported yet."
@@ -180,5 +190,9 @@ class BankDetector @Inject constructor(
                 throw UnsupportedStatementFormatException(reason = result.reason)
             }
         }
+    }
+
+    private companion object {
+        val SBI_WORD_REGEX = Regex("\\bSBI\\b")
     }
 }

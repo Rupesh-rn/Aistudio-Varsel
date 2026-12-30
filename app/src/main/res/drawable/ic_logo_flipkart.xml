@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFE500"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Blue shopping bag handle -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2874F0"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8"
+        android:pathData="M18.5,14.5 C18.5,10.8 21,8.5 24,8.5 C27,8.5 29.5,10.8 29.5,14.5" />
+    <!-- Blue shopping bag body with bold italic 'f' cutout -->
+    <path
+        android:fillColor="#2874F0"
+        android:fillType="evenOdd"
+        android:pathData="M12,14.5 L36,14.5 L37.5,38 C37.6,39.4 36.5,40.5 35.1,40.5 L12.9,40.5 C11.5,40.5 10.4,39.4 10.5,38 Z M26.5,19.2 C23.6,19.2 21.8,20.9 21.2,23.9 L20.9,25.4 L18.5,25.4 L17.9,28.8 L20.3,28.8 L19.1,36 L23.2,36 L24.4,28.8 L27.6,28.8 L28.2,25.4 L25,25.4 L25.2,24.2 C25.5,23 26.2,22.4 27.5,22.4 L29,22.4 L29.6,19.2 Z" />
+</vector>

@@ -96,10 +96,9 @@ import com.varsel.expensetracker.domain.model.recurring.RecurringItem
 import com.varsel.expensetracker.domain.model.recurring.RecurringType
 import com.varsel.expensetracker.ui.recurring.util.SubscriptionBrandCatalog
 import com.varsel.expensetracker.ui.recurring.components.SubscriptionBrandBadge
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.varsel.expensetracker.ui.components.BankLogoBadge
 import com.varsel.expensetracker.ui.design.CategoryPalette
 import com.varsel.expensetracker.ui.theme.income
@@ -301,6 +300,13 @@ fun AddEditRecurringSheet(
                                 title = brand.brandName
                                 selectedCategory = brand.defaultCategory
                             },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag(
+                                    "subscription_brand_chip_${
+                                        brand.brandName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                                    }"
+                                ),
                             shape = RoundedCornerShape(20.dp),
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             border = BorderStroke(

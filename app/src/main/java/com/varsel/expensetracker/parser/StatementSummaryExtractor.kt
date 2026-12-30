@@ -1,5 +1,6 @@
 package com.varsel.expensetracker.parser
 
+import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -33,21 +34,24 @@ class StatementSummaryExtractor @Inject constructor() {
         Regex("""(?:period|from)\s*[:\-]?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{2,4})\s*(?:to|-)\s*(\d{1,2}[./-]\d{1,2}[./-]\d{2,4})""", RegexOption.IGNORE_CASE)
     )
 
-    private val dateParsers = listOf(
-        SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH),
-        SimpleDateFormat("MMMM dd, yyyy", Locale.ENGLISH),
-        SimpleDateFormat("dd.MM.yyyy", Locale.ENGLISH),
-        SimpleDateFormat("dd/MM/yyyy", Locale.ENGLISH),
-        SimpleDateFormat("dd-MM-yyyy", Locale.ENGLISH)
+    private val datePatterns = listOf(
+        "dd MMM yyyy",
+        "MMMM dd, yyyy",
+        "dd.MM.yyyy",
+        "dd/MM/yyyy",
+        "dd-MM-yyyy"
     )
 
     private fun tryParseDate(str: String): Long? {
         val clean = str.trim()
-        for (parser in dateParsers) {
-            try {
-                val d = parser.parse(clean)
-                if (d != null) return d.time
-            } catch (_: Exception) {}
+        if (clean.isEmpty()) return null
+        for (pattern in datePatterns) {
+            val parser = SimpleDateFormat(pattern, Locale.ENGLISH).apply {
+                isLenient = false
+            }
+            val pos = ParsePosition(0)
+            val d = parser.parse(clean, pos)
+            if (d != null && pos.index == clean.length) return d.time
         }
         return null
     }

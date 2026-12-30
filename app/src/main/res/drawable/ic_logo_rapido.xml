@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#F9C935"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Bold stylized dark R mark -->
+    <path
+        android:fillColor="#111111"
+        android:fillType="evenOdd"
+        android:pathData="M14,11 L26.5,11 C31.5,11 34.8,14 34.8,18.8 C34.8,22.4 32.8,25.1 29.4,26.1 L35.2,36.5 L28.8,36.5 L23.8,26.9 L19.8,26.9 L19.8,36.5 L14,36.5 Z M19.8,16 L19.8,22.1 L25.6,22.1 C27.8,22.1 29.1,20.9 29.1,19 C29.1,17.2 27.8,16 25.6,16 Z" />
+</vector>

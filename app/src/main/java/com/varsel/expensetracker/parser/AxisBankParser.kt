@@ -142,9 +142,9 @@ class AxisBankParser @Inject constructor(
             if (endingBalance == null) {
                 endingBalance = lastParsedRows.last().second
             }
-            if (openingBalance == null && lastParsedRows.first().second != null) {
+            val firstBal = lastParsedRows.first().second
+            if (openingBalance == null && firstBal != null) {
                 val firstTx = lastParsedRows.first().first
-                val firstBal = lastParsedRows.first().second!!
                 openingBalance = if (firstTx.type == TransactionType.INCOME || firstTx.type == TransactionType.CREDIT) {
                     firstBal - firstTx.amount
                 } else {

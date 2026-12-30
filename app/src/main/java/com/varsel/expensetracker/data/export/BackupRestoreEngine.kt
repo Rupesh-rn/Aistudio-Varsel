@@ -9,20 +9,28 @@ import androidx.room.withTransaction
 import com.varsel.expensetracker.BuildConfig
 import com.varsel.expensetracker.data.local.AppDatabase
 import com.varsel.expensetracker.data.local.entity.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
+import java.util.Base64
 import java.util.Date
 import java.util.Locale
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,7 +39,8 @@ class BackupRestoreEngine @Inject constructor(
     private val database: AppDatabase
 ) {
 
-    private val fileNameDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+    private fun formatFileNameTimestamp(date: Date = Date()): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(date)
 
     /**
      * Serializes all Room database tables into a structured JSON string.
@@ -304,6 +313,90 @@ class BackupRestoreEngine @Inject constructor(
         root.toString(2)
     }
 
+    /**
+     * Encrypts a serialized VARSEL_BACKUP JSON payload into a password-protected
+     * v2 envelope using AES-256-GCM with a key derived via PBKDF2-HMAC-SHA256.
+     */
+    fun encryptBackupPayload(plainJson: String, password: CharArray): String {
+        require(password.size >= MIN_PASSWORD_LENGTH) {
+            "Backup password must be at least $MIN_PASSWORD_LENGTH characters."
+        }
+
+        val secureRandom = SecureRandom()
+        val salt = ByteArray(SALT_BYTES).also { secureRandom.nextBytes(it) }
+        val iv = ByteArray(IV_BYTES).also { secureRandom.nextBytes(it) }
+
+        val keyBytes = deriveAesKeyBytes(password, salt, KDF_ITERATIONS)
+        val ciphertext = try {
+            val cipher = Cipher.getInstance(CIPHER_ALGORITHM)
+            val keySpec = SecretKeySpec(keyBytes, "AES")
+            cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.doFinal(plainJson.toByteArray(Charsets.UTF_8))
+        } finally {
+            keyBytes.fill(0)
+        }
+
+        val plainRoot = JSONObject(plainJson)
+        val encoder = Base64.getEncoder()
+
+        return JSONObject().apply {
+            put("format", FORMAT_ENCRYPTED)
+            put("version", ENCRYPTED_VERSION)
+            put("timestamp", plainRoot.optLong("timestamp", System.currentTimeMillis()))
+            put("appVersion", plainRoot.optString("appVersion", BuildConfig.VERSION_NAME))
+            put("kdf", KDF_ALGORITHM)
+            put("iterations", KDF_ITERATIONS)
+            put("salt", encoder.encodeToString(salt))
+            put("iv", encoder.encodeToString(iv))
+            put("ciphertext", encoder.encodeToString(ciphertext))
+        }.toString(2)
+    }
+
+    /**
+     * Decrypts a password-protected v2 backup envelope back into its inner VARSEL_BACKUP JSON.
+     */
+    fun decryptBackupPayload(envelopeJson: String, password: CharArray): String {
+        require(password.isNotEmpty()) { "Please enter the backup password." }
+
+        val root = JSONObject(envelopeJson)
+        val format = root.optString("format")
+        require(format == FORMAT_ENCRYPTED) { "Not an encrypted Varsel backup file." }
+
+        val version = root.optInt("version", -1)
+        require(version == ENCRYPTED_VERSION) { "Unsupported encrypted backup version." }
+
+        val kdf = root.optString("kdf")
+        require(kdf == KDF_ALGORITHM) { "Unsupported backup encryption algorithm." }
+
+        val iterations = root.optInt("iterations", -1)
+        require(iterations in MIN_KDF_ITERATIONS..MAX_KDF_ITERATIONS) {
+            "Invalid backup encryption parameters."
+        }
+
+        val decoder = Base64.getDecoder()
+        val salt = decoder.decode(root.getString("salt"))
+        val iv = decoder.decode(root.getString("iv"))
+        val ciphertext = decoder.decode(root.getString("ciphertext"))
+
+        require(salt.size == SALT_BYTES && iv.size == IV_BYTES && ciphertext.isNotEmpty()) {
+            "Encrypted backup metadata is corrupted."
+        }
+
+        val keyBytes = deriveAesKeyBytes(password, salt, iterations)
+        val plaintextBytes = try {
+            val cipher = Cipher.getInstance(CIPHER_ALGORITHM)
+            val keySpec = SecretKeySpec(keyBytes, "AES")
+            cipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.doFinal(ciphertext)
+        } catch (e: AEADBadTagException) {
+            throw IllegalArgumentException("Incorrect password or corrupted backup file.", e)
+        } finally {
+            keyBytes.fill(0)
+        }
+
+        return String(plaintextBytes, Charsets.UTF_8)
+    }
+
     suspend fun exportBackupToStream(outputStream: OutputStream) = withContext(Dispatchers.IO) {
         val payload = createBackupPayload()
         outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
@@ -312,9 +405,21 @@ class BackupRestoreEngine @Inject constructor(
         }
     }
 
+    suspend fun exportEncryptedBackupToStream(
+        outputStream: OutputStream,
+        password: CharArray
+    ) = withContext(Dispatchers.IO) {
+        val plainPayload = createBackupPayload()
+        val encryptedEnvelope = encryptBackupPayload(plainPayload, password)
+        outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+            writer.write(encryptedEnvelope)
+            writer.flush()
+        }
+    }
+
     suspend fun exportBackupToCacheAndGetUri(context: Context): FileExportResult = withContext(Dispatchers.IO) {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val fileName = "varsel_backup_${fileNameDateFormat.format(Date())}.varsel"
+        val fileName = "varsel_backup_${formatFileNameTimestamp()}.varsel"
         val file = File(exportDir, fileName)
 
         FileOutputStream(file).use { fos ->
@@ -333,56 +438,156 @@ class BackupRestoreEngine @Inject constructor(
         )
     }
 
+    suspend fun exportEncryptedBackupToCacheAndGetUri(
+        context: Context,
+        password: CharArray
+    ): FileExportResult = withContext(Dispatchers.IO) {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val fileName = "varsel_backup_${formatFileNameTimestamp()}.varsel"
+        val file = File(exportDir, fileName)
+
+        FileOutputStream(file).use { fos ->
+            exportEncryptedBackupToStream(fos, password)
+        }
+
+        val authority = "${context.packageName}.fileprovider"
+        val uri = FileProvider.getUriForFile(context, authority, file)
+
+        FileExportResult(
+            file = file,
+            uri = uri,
+            fileName = fileName,
+            mimeType = "application/octet-stream",
+            recordCount = 1
+        )
+    }
+
     fun createShareIntent(context: Context, result: FileExportResult): Intent {
+        val isEncrypted = result.mimeType == "application/octet-stream"
         return Intent(Intent.ACTION_SEND).apply {
-            type = "application/json"
+            type = result.mimeType
             putExtra(Intent.EXTRA_STREAM, result.uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Varsel Encrypted Database Backup")
-            putExtra(Intent.EXTRA_TEXT, "Here is your full database backup file (.varsel) from Varsel.")
+            putExtra(
+                Intent.EXTRA_SUBJECT,
+                if (isEncrypted) "Varsel Encrypted Database Backup" else "Varsel Database Backup"
+            )
+            putExtra(
+                Intent.EXTRA_TEXT,
+                if (isEncrypted) {
+                    "Here is your password-encrypted database backup (.varsel) from Varsel."
+                } else {
+                    "Here is your database backup (.varsel) from Varsel."
+                }
+            )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
     /**
-     * Inspects a backup input stream and returns metadata summary without mutating database.
+     * Inspects a backup input stream with a strict size limit and checksum verification
+     * without mutating the database. Encrypted v2 backups return [BackupInspectionResult.NeedsPassword].
      */
     suspend fun inspectBackupStream(inputStream: InputStream): BackupInspectionResult = withContext(Dispatchers.IO) {
         try {
-            val content = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = JSONObject(content)
-
-            val format = root.optString("format")
-            if (format != "VARSEL_BACKUP") {
-                return@withContext BackupInspectionResult.Invalid("Not a valid Varsel backup file format.")
-            }
-
-            val timestamp = root.optLong("timestamp", 0L)
-            val appVersion = root.optString("appVersion", "Unknown")
-            val device = root.optString("device", "Unknown")
-
-            val dataObj = root.optJSONObject("data")
-                ?: return@withContext BackupInspectionResult.Invalid("Missing backup database records.")
-
-            val txCount = dataObj.optJSONArray("transactions")?.length() ?: 0
-            val catCount = dataObj.optJSONArray("categories")?.length() ?: 0
-            val budgetCount = dataObj.optJSONArray("budgets")?.length() ?: 0
-            val recurringCount = dataObj.optJSONArray("recurringItems")?.length() ?: 0
-            val loanCount = dataObj.optJSONArray("loanAccounts")?.length() ?: 0
-
-            BackupInspectionResult.Valid(
-                timestamp = timestamp,
-                appVersion = appVersion,
-                device = device,
-                transactionCount = txCount,
-                categoryCount = catCount,
-                budgetCount = budgetCount,
-                recurringCount = recurringCount,
-                loanCount = loanCount,
-                rawJson = content
-            )
+            val content = inputStream.use { readStreamBounded(it, MAX_BACKUP_BYTES) }
+            inspectBackupContent(content)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             BackupInspectionResult.Invalid(e.localizedMessage ?: "Failed to read backup file.")
         }
+    }
+
+    /**
+     * Inspects a backup string directly (supports both v2 encrypted envelopes and legacy v1 plaintext).
+     */
+    fun inspectBackupContent(content: String): BackupInspectionResult {
+        return try {
+            if (content.toByteArray(Charsets.UTF_8).size > MAX_BACKUP_BYTES) {
+                return BackupInspectionResult.Invalid("Backup file exceeds the 50 MB safety limit.")
+            }
+
+            val root = JSONObject(content)
+            when (root.optString("format")) {
+                FORMAT_ENCRYPTED -> {
+                    val version = root.optInt("version", -1)
+                    if (version != ENCRYPTED_VERSION) {
+                        return BackupInspectionResult.Invalid("Unsupported encrypted backup version.")
+                    }
+                    BackupInspectionResult.NeedsPassword(
+                        rawEnvelope = content,
+                        timestamp = root.optLong("timestamp", 0L),
+                        appVersion = root.optString("appVersion", "Unknown")
+                    )
+                }
+                FORMAT_PLAINTEXT -> inspectPlaintextBackup(content, isEncrypted = false)
+                else -> BackupInspectionResult.Invalid("Not a valid Varsel backup file format.")
+            }
+        } catch (e: Exception) {
+            BackupInspectionResult.Invalid(e.localizedMessage ?: "Failed to parse backup file.")
+        }
+    }
+
+    /**
+     * Decrypts and validates a password-protected backup envelope without mutating the database.
+     */
+    suspend fun inspectEncryptedBackup(
+        rawEnvelope: String,
+        password: CharArray
+    ): BackupInspectionResult = withContext(Dispatchers.IO) {
+        try {
+            val decryptedJson = decryptBackupPayload(rawEnvelope, password)
+            inspectPlaintextBackup(decryptedJson, isEncrypted = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            BackupInspectionResult.Invalid(e.localizedMessage ?: "Unable to unlock backup file.")
+        }
+    }
+
+    private fun inspectPlaintextBackup(
+        content: String,
+        isEncrypted: Boolean
+    ): BackupInspectionResult {
+        val root = JSONObject(content)
+        val format = root.optString("format")
+        if (format != FORMAT_PLAINTEXT) {
+            return BackupInspectionResult.Invalid("Not a valid Varsel backup file format.")
+        }
+
+        val timestamp = root.optLong("timestamp", 0L)
+        val appVersion = root.optString("appVersion", "Unknown")
+        val device = root.optString("device", "Unknown")
+
+        val dataObj = root.optJSONObject("data")
+            ?: return BackupInspectionResult.Invalid("Missing backup database records.")
+
+        val checksumVerified = verifyChecksumIfPresent(root, dataObj)
+        if (checksumVerified == false) {
+            return BackupInspectionResult.Invalid(
+                "Backup integrity check failed. The file may be corrupted or modified."
+            )
+        }
+
+        val txCount = dataObj.optJSONArray("transactions")?.length() ?: 0
+        val catCount = dataObj.optJSONArray("categories")?.length() ?: 0
+        val budgetCount = dataObj.optJSONArray("budgets")?.length() ?: 0
+        val recurringCount = dataObj.optJSONArray("recurringItems")?.length() ?: 0
+        val loanCount = dataObj.optJSONArray("loanAccounts")?.length() ?: 0
+
+        return BackupInspectionResult.Valid(
+            timestamp = timestamp,
+            appVersion = appVersion,
+            device = device,
+            transactionCount = txCount,
+            categoryCount = catCount,
+            budgetCount = budgetCount,
+            recurringCount = recurringCount,
+            loanCount = loanCount,
+            rawJson = content,
+            isEncrypted = isEncrypted,
+            checksumVerified = checksumVerified == true
+        )
     }
 
     /**
@@ -391,6 +596,12 @@ class BackupRestoreEngine @Inject constructor(
     suspend fun restoreDatabase(rawJson: String): Boolean = withContext(Dispatchers.IO) {
         val root = JSONObject(rawJson)
         val dataObj = root.getJSONObject("data")
+
+        if (verifyChecksumIfPresent(root, dataObj) == false) {
+            throw IllegalStateException(
+                "Backup integrity check failed. The file may be corrupted or modified."
+            )
+        }
 
         database.withTransaction {
             // Step 1: Wipe existing tables
@@ -725,10 +936,65 @@ class BackupRestoreEngine @Inject constructor(
         } else null
     }
 
+    private fun deriveAesKeyBytes(password: CharArray, salt: ByteArray, iterations: Int): ByteArray {
+        val spec = PBEKeySpec(password, salt, iterations, KEY_BITS)
+        return try {
+            val factory = SecretKeyFactory.getInstance(KDF_ALGORITHM)
+            factory.generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun verifyChecksumIfPresent(root: JSONObject, dataObj: JSONObject): Boolean? {
+        if (!root.has("checksum") || root.isNull("checksum")) return null
+        val expected = root.optString("checksum", "").trim().lowercase(Locale.ROOT)
+        if (expected.isEmpty()) return null
+        val actual = computeSha256(dataObj.toString())
+        return MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            actual.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun readStreamBounded(inputStream: InputStream, maxBytes: Long): String {
+        val buffer = ByteArray(8192)
+        val output = ByteArrayOutputStream()
+        var totalBytes = 0L
+        while (true) {
+            val read = inputStream.read(buffer)
+            if (read == -1) break
+            totalBytes += read
+            if (totalBytes > maxBytes) {
+                throw IllegalArgumentException("Backup file exceeds the 50 MB safety limit.")
+            }
+            output.write(buffer, 0, read)
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+
     private fun computeSha256(text: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val hash = digest.digest(text.toByteArray(Charsets.UTF_8))
-        return hash.joinToString("") { "%02x".format(it) }
+        return hash.joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    companion object {
+        const val FORMAT_PLAINTEXT = "VARSEL_BACKUP"
+        const val FORMAT_ENCRYPTED = "VARSEL_ENCRYPTED_BACKUP"
+        const val ENCRYPTED_VERSION = 2
+        const val MAX_BACKUP_BYTES = 50L * 1024 * 1024
+        const val MIN_PASSWORD_LENGTH = 6
+
+        private const val KDF_ALGORITHM = "PBKDF2WithHmacSHA256"
+        private const val CIPHER_ALGORITHM = "AES/GCM/NoPadding"
+        private const val KDF_ITERATIONS = 120_000
+        private const val MIN_KDF_ITERATIONS = 10_000
+        private const val MAX_KDF_ITERATIONS = 1_000_000
+        private const val SALT_BYTES = 16
+        private const val IV_BYTES = 12
+        private const val KEY_BITS = 256
+        private const val GCM_TAG_BITS = 128
     }
 }
 
@@ -742,7 +1008,15 @@ sealed class BackupInspectionResult {
         val budgetCount: Int,
         val recurringCount: Int,
         val loanCount: Int,
-        val rawJson: String
+        val rawJson: String,
+        val isEncrypted: Boolean = false,
+        val checksumVerified: Boolean = false
+    ) : BackupInspectionResult()
+
+    data class NeedsPassword(
+        val rawEnvelope: String,
+        val timestamp: Long,
+        val appVersion: String
     ) : BackupInspectionResult()
 
     data class Invalid(val reason: String) : BackupInspectionResult()

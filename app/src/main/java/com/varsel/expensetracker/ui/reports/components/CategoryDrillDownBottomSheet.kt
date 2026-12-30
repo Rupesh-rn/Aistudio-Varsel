@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.domain.engine.PayeeSummary
 import com.varsel.expensetracker.domain.engine.PayeeType
 import com.varsel.expensetracker.ui.components.CategoryIconGlyph
+import com.varsel.expensetracker.ui.components.MerchantBrandLogoCatalog
+import com.varsel.expensetracker.ui.components.MerchantBrandLogoTile
 import com.varsel.expensetracker.ui.design.AppColors
 import com.varsel.expensetracker.ui.design.CategoryPalette
 import com.varsel.expensetracker.ui.motion.RegisterBackdropBlur
@@ -174,18 +176,34 @@ fun CategoryDrillDownBottomSheet(
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = categoryColor.copy(alpha = 0.20f),
-                        modifier = Modifier.size(46.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            CategoryIconGlyph(
-                                categoryOrIconKey = state.categoryName,
-                                contentDescription = state.categoryName,
-                                tint = categoryColor,
-                                iconSize = 24.dp
-                            )
+                    val headerBrandLogoRes = remember(state.isPayeeMode, state.payeeType, state.categoryName) {
+                        if (state.isPayeeMode && state.payeeType == PayeeType.MERCHANT) {
+                            MerchantBrandLogoCatalog.getBrandLogo(state.categoryName)
+                        } else {
+                            null
+                        }
+                    }
+                    if (headerBrandLogoRes != null) {
+                        MerchantBrandLogoTile(
+                            logoRes = headerBrandLogoRes,
+                            contentDescription = "${state.categoryName} logo",
+                            size = 46.dp,
+                            cornerRadius = 12.dp
+                        )
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = categoryColor.copy(alpha = 0.20f),
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                CategoryIconGlyph(
+                                    categoryOrIconKey = state.categoryName,
+                                    contentDescription = state.categoryName,
+                                    tint = categoryColor,
+                                    iconSize = 24.dp
+                                )
+                            }
                         }
                     }
 

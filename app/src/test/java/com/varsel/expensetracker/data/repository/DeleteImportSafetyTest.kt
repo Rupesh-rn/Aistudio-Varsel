@@ -288,6 +288,7 @@ class DeleteImportSafetyTest {
         // Older backups without payeeRules should restore cleanly without crashing.
         val legacyRoot = JSONObject(json)
         legacyRoot.getJSONObject("data").remove("payeeRules")
+        legacyRoot.remove("checksum")
         assertTrue(backupEngine.restoreDatabase(legacyRoot.toString()))
         assertTrue(db.payeeRuleDao().getAllRulesList().isEmpty())
 

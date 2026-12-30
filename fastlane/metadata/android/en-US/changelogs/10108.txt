@@ -1,2 +1,7 @@
 - Improved in-app What's New and Changelog history to load directly from Fastlane release notes so app and release changelogs always stay in sync.
 - Removed hyphens (-) from auto-generated payee and merchant display names in Reports.
+- Added built-in vector brand logos for popular merchants and services (Swiggy, Zomato, Zepto, Blinkit, BigBasket, DMart, Amazon, Flipkart, Myntra, Uber, Ola, Rapido, Starbucks, McDonald's, YouTube, Apple, Google, Airtel, Jio, and IRCTC) in Reports Payees and Subscriptions.
+- Added official vector logos for Unity and Apple Music, and updated YouTube to the official vector mark.
+- Added official vector logos for SoundCloud, Plex, PlayStation, Paramount+, NordVPN, HBO Max, Gameloft, F1, Crunchyroll, Coursera, Claude, Cloudflare, Audible, BookMyShow, and Axis Bank, and updated Zomato, Swiggy, and Prime Video to their official vector marks.
+- Fixed brand matching so sub-brands like Prime Video and Apple Music keep their exact name and logo, prevented false logo matches on unrelated names, and switched Airtel Payments Bank badges to the official vector logo.
+- Added optional password-protected AES-256 encrypted backups with integrity checksum verification, fixed ISO date parsing while keeping HDFC (DD/MM/yy) and ICICI (DD.MM.yy) formats intact, prevented a chart tap crash during fade-out, made scheduled and boot reminders run reliably, protected CSV exports against formula injection, and hardened date/report formatting and null safety.
