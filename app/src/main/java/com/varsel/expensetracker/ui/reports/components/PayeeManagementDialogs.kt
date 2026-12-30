@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.varsel.expensetracker.domain.engine.PayeeSummary
 import com.varsel.expensetracker.domain.engine.PayeeType
+import com.varsel.expensetracker.ui.components.MerchantBrandLogoCatalog
+import com.varsel.expensetracker.ui.components.MerchantBrandLogoTile
 import com.varsel.expensetracker.ui.design.CategoryPalette
 import com.varsel.expensetracker.ui.motion.RegisterBackdropBlur
 import com.varsel.expensetracker.ui.reports.CategoryDrillDownItem
@@ -362,19 +364,35 @@ fun MergePayeeBottomSheet(
                                 .testTag("merge_target_${target.key.take(24)}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(accentColor.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = target.type.name,
-                                    tint = accentColor,
-                                    modifier = Modifier.size(18.dp)
+                            val brandLogoRes = remember(target.type, target.displayName) {
+                                if (target.type == PayeeType.MERCHANT) {
+                                    MerchantBrandLogoCatalog.getBrandLogo(target.displayName)
+                                } else {
+                                    null
+                                }
+                            }
+                            if (brandLogoRes != null) {
+                                MerchantBrandLogoTile(
+                                    logoRes = brandLogoRes,
+                                    contentDescription = "${target.displayName} logo",
+                                    size = 36.dp,
+                                    cornerRadius = 10.dp
                                 )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = target.type.name,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.width(12.dp))

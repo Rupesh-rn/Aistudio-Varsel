@@ -1,0 +1,34 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Google G arcs -->
+    <!-- Top Red -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EA4335"
+        android:strokeWidth="6.2"
+        android:pathData="M33.2,14.8 A13,13 0,0 0 12.6,17.8" />
+    <!-- Left Yellow -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FBBC05"
+        android:strokeWidth="6.2"
+        android:pathData="M12.6,17.8 A13,13 0,0 0 12.6,30.2" />
+    <!-- Bottom Green -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#34A853"
+        android:strokeWidth="6.2"
+        android:pathData="M12.6,30.2 A13,13 0,0 0 33.4,32.9" />
+    <!-- Right Blue arc + crossbar -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4285F4"
+        android:strokeWidth="6.2"
+        android:pathData="M33.4,32.9 A13,13 0,0 0 37,24 L24,24" />
+</vector>

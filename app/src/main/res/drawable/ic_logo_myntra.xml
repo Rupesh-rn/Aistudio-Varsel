@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Signature folded M ribbon petals -->
+    <path
+        android:fillColor="#F16565"
+        android:pathData="M8,35 L15.5,13 L21.5,13 L14.5,35 Z" />
+    <path
+        android:fillColor="#FF3F6C"
+        android:pathData="M15.5,13 L21.5,13 L24,25.5 L18.5,29 Z" />
+    <path
+        android:fillColor="#FB9F2D"
+        android:pathData="M24,25.5 L26.5,13 L32.5,13 L29.5,29 Z" />
+    <path
+        android:fillColor="#FF3F6C"
+        android:pathData="M26.5,13 L32.5,13 L40,35 L33.5,35 Z" />
+    <path
+        android:fillColor="#E11D48"
+        android:pathData="M18.5,29 L24,20 L29.5,29 L24,33 Z" />
+</vector>

@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#1D1D1F"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Leaf -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24.2,14.5 C24.3,11.6 26.7,9.2 29.6,9 C29.6,12 27.2,14.4 24.2,14.5 Z" />
+    <!-- Clean bitten apple silhouette -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34.2,24.8 C34.2,21.6 36.2,19.7 36.5,19.5 C34.9,17.2 32.4,16.8 31.3,16.7 C29.1,16.5 27,18 25.9,18 C24.8,18 23.1,16.7 21.3,16.7 C18.9,16.7 16.6,18.1 15.4,20.3 C12.8,24.7 14.7,31.3 17.2,34.9 C18.4,36.7 19.9,38.7 21.9,38.6 C23.8,38.5 24.5,37.4 26.8,37.4 C29.1,37.4 29.7,38.6 31.7,38.6 C33.7,38.6 35,36.8 36.2,35 C37.6,33 38.2,31 38.2,30.9 C38.1,30.9 34.2,29.3 34.2,24.8 Z" />
+</vector>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
@@ -20,8 +21,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.varsel.expensetracker.data.export.BackupRestoreEngine
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,6 +40,7 @@ fun DataManagementScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var showCreateBackupDialog by remember { mutableStateOf(false) }
 
     // Launcher for selecting a backup file to restore (.varsel or .json)
     val restoreFilePickerLauncher = rememberLauncherForActivityResult(
@@ -274,7 +280,7 @@ fun DataManagementScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Save an encrypted snapshot file (.varsel) containing all transactions, loans, categories, recurring schedules, and auto-categorization rules.",
+                            text = "Save a snapshot file (.varsel) containing all transactions, loans, categories, recurring schedules, and auto-categorization rules. You can optionally protect it with an AES-256 password.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -282,11 +288,11 @@ fun DataManagementScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Button(
-                            onClick = { viewModel.createBackup() },
+                            onClick = { showCreateBackupDialog = true },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("create_backup_button"),
-                            enabled = !uiState.isGenerating && !uiState.isRestoring
+                            enabled = !uiState.isGenerating && !uiState.isRestoring && !uiState.isUnlocking
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.SaveAlt,
@@ -441,6 +447,289 @@ fun DataManagementScreen(
     }
 
     // ----------------------------------------------------
+    // Create Database Backup Dialog (Optional Password)
+    // ----------------------------------------------------
+    if (showCreateBackupDialog) {
+        var encryptWithPassword by remember { mutableStateOf(true) }
+        var password by remember { mutableStateOf("") }
+        var confirmPassword by remember { mutableStateOf("") }
+        var passwordVisible by remember { mutableStateOf(false) }
+        var validationError by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = {
+                password = ""
+                confirmPassword = ""
+                validationError = null
+                showCreateBackupDialog = false
+            },
+            icon = {
+                Icon(
+                    imageVector = if (encryptWithPassword) Icons.Outlined.Lock else Icons.Outlined.SaveAlt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Create Database Backup",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Encrypt with password",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Optional AES-256 protection",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = encryptWithPassword,
+                            onCheckedChange = { enabled ->
+                                encryptWithPassword = enabled
+                                validationError = null
+                                if (!enabled) {
+                                    password = ""
+                                    confirmPassword = ""
+                                }
+                            },
+                            modifier = Modifier.testTag("backup_encrypt_switch")
+                        )
+                    }
+
+                    if (encryptWithPassword) {
+                        Text(
+                            text = "Keep this password safe — it is required to restore this backup on any device.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = {
+                                password = it
+                                validationError = null
+                            },
+                            label = { Text("Password (min ${BackupRestoreEngine.MIN_PASSWORD_LENGTH} chars)") },
+                            singleLine = true,
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { passwordVisible = !passwordVisible },
+                                    modifier = Modifier.testTag("toggle_backup_password_visibility")
+                                ) {
+                                    Icon(
+                                        imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                        contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("backup_password_input")
+                        )
+
+                        OutlinedTextField(
+                            value = confirmPassword,
+                            onValueChange = {
+                                confirmPassword = it
+                                validationError = null
+                            },
+                            label = { Text("Confirm password") },
+                            singleLine = true,
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            isError = validationError != null,
+                            supportingText = validationError?.let { msg -> { Text(msg) } },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("backup_confirm_password_input")
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Without a password, anyone with this file can read your financial records. Only save or share it in a trusted location.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (!encryptWithPassword) {
+                            password = ""
+                            confirmPassword = ""
+                            validationError = null
+                            showCreateBackupDialog = false
+                            viewModel.createBackup(password = null)
+                            return@Button
+                        }
+
+                        when {
+                            password.length < BackupRestoreEngine.MIN_PASSWORD_LENGTH -> {
+                                validationError = "Enter at least ${BackupRestoreEngine.MIN_PASSWORD_LENGTH} characters."
+                            }
+                            password != confirmPassword -> {
+                                validationError = "Passwords do not match."
+                            }
+                            else -> {
+                                val chosenPassword = password
+                                password = ""
+                                confirmPassword = ""
+                                validationError = null
+                                showCreateBackupDialog = false
+                                viewModel.createBackup(chosenPassword)
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("confirm_create_backup_button")
+                ) {
+                    Text(if (encryptWithPassword) "Encrypt & Share" else "Create & Share")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        password = ""
+                        confirmPassword = ""
+                        validationError = null
+                        showCreateBackupDialog = false
+                    },
+                    modifier = Modifier.testTag("cancel_create_backup_button")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // ----------------------------------------------------
+    // Unlock Encrypted Backup Dialog
+    // ----------------------------------------------------
+    val pendingEncrypted = uiState.pendingEncryptedBackup
+    if (pendingEncrypted != null) {
+        var unlockPassword by remember(pendingEncrypted.rawEnvelope) { mutableStateOf("") }
+        var passwordVisible by remember(pendingEncrypted.rawEnvelope) { mutableStateOf(false) }
+        val backupDateStr = if (pendingEncrypted.timestamp > 0) {
+            SimpleDateFormat("dd MMM yyyy, hh:mm a", LocalLocale.current.platformLocale)
+                .format(Date(pendingEncrypted.timestamp))
+        } else {
+            "Unknown date"
+        }
+
+        AlertDialog(
+            onDismissRequest = {
+                if (!uiState.isUnlocking) {
+                    unlockPassword = ""
+                    viewModel.dismissUnlockDialog()
+                }
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.LockOpen,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Unlock Encrypted Backup",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Created: $backupDateStr\nApp Version: ${pendingEncrypted.appVersion}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = unlockPassword,
+                        onValueChange = { unlockPassword = it },
+                        label = { Text("Backup password") },
+                        singleLine = true,
+                        enabled = !uiState.isUnlocking,
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        isError = uiState.unlockErrorMessage != null,
+                        supportingText = uiState.unlockErrorMessage?.let { msg -> { Text(msg) } },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { passwordVisible = !passwordVisible },
+                                modifier = Modifier.testTag("toggle_unlock_password_visibility")
+                            ) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("unlock_backup_password_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val candidate = unlockPassword
+                        viewModel.unlockEncryptedBackup(candidate)
+                    },
+                    enabled = !uiState.isUnlocking && unlockPassword.isNotEmpty(),
+                    modifier = Modifier.testTag("confirm_unlock_backup_button")
+                ) {
+                    if (uiState.isUnlocking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text("Unlock")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        unlockPassword = ""
+                        viewModel.dismissUnlockDialog()
+                    },
+                    enabled = !uiState.isUnlocking,
+                    modifier = Modifier.testTag("cancel_unlock_backup_button")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // ----------------------------------------------------
     // Restore Confirmation Dialog
     // ----------------------------------------------------
     val inspection = uiState.inspectedBackup
@@ -449,6 +738,13 @@ fun DataManagementScreen(
             SimpleDateFormat("dd MMM yyyy, hh:mm a", LocalLocale.current.platformLocale).format(Date(inspection.timestamp))
         } else {
             "Unknown date"
+        }
+
+        val protectionLabel = when {
+            inspection.isEncrypted && inspection.checksumVerified -> "AES-256 Encrypted • Checksum Verified"
+            inspection.isEncrypted -> "AES-256 Encrypted"
+            inspection.checksumVerified -> "Unencrypted • Checksum Verified"
+            else -> "Unencrypted Backup"
         }
 
         AlertDialog(
@@ -476,7 +772,7 @@ fun DataManagementScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "• Created: $backupDateStr\n• Device: ${inspection.device}\n• App Version: ${inspection.appVersion}",
+                        text = "• Created: $backupDateStr\n• Device: ${inspection.device}\n• App Version: ${inspection.appVersion}\n• Protection: $protectionLabel",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -15,6 +15,7 @@ import com.varsel.expensetracker.domain.model.Transaction
 import com.varsel.expensetracker.domain.repository.TransactionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,7 +40,10 @@ data class DataManagementUiState(
     val filteredTransactionsCount: Int = 0,
     val isGenerating: Boolean = false,
     val isRestoring: Boolean = false,
+    val isUnlocking: Boolean = false,
     val pendingShareIntent: Intent? = null,
+    val pendingEncryptedBackup: BackupInspectionResult.NeedsPassword? = null,
+    val unlockErrorMessage: String? = null,
     val inspectedBackup: BackupInspectionResult.Valid? = null,
     val successMessage: String? = null,
     val errorMessage: String? = null
@@ -135,6 +139,8 @@ class DataManagementViewModel @Inject constructor(
                         successMessage = "CSV generated: ${exportResult.fileName} (${exportResult.recordCount} rows)"
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -172,6 +178,8 @@ class DataManagementViewModel @Inject constructor(
                         successMessage = "PDF statement generated: ${exportResult.fileName}"
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -183,20 +191,64 @@ class DataManagementViewModel @Inject constructor(
         }
     }
 
-    fun createBackup() {
+    fun createBackup(password: String? = null) {
+        if (password == null) {
+            viewModelScope.launch {
+                _uiState.update { it.copy(isGenerating = true, errorMessage = null) }
+                try {
+                    val exportResult = backupRestoreEngine.exportBackupToCacheAndGetUri(context)
+                    val shareIntent = backupRestoreEngine.createShareIntent(context, exportResult)
+
+                    _uiState.update {
+                        it.copy(
+                            isGenerating = false,
+                            pendingShareIntent = shareIntent,
+                            successMessage = "Backup generated (unencrypted): ${exportResult.fileName}"
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(
+                            isGenerating = false,
+                            errorMessage = "Failed to create backup: ${e.localizedMessage}"
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        val passwordChars = password.toCharArray()
+        if (passwordChars.size < BackupRestoreEngine.MIN_PASSWORD_LENGTH) {
+            passwordChars.fill('\u0000')
+            _uiState.update {
+                it.copy(
+                    errorMessage = "Backup password must be at least ${BackupRestoreEngine.MIN_PASSWORD_LENGTH} characters."
+                )
+            }
+            return
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(isGenerating = true, errorMessage = null) }
             try {
-                val exportResult = backupRestoreEngine.exportBackupToCacheAndGetUri(context)
+                val exportResult = backupRestoreEngine.exportEncryptedBackupToCacheAndGetUri(
+                    context = context,
+                    password = passwordChars
+                )
                 val shareIntent = backupRestoreEngine.createShareIntent(context, exportResult)
 
                 _uiState.update {
                     it.copy(
                         isGenerating = false,
                         pendingShareIntent = shareIntent,
-                        successMessage = "Backup generated: ${exportResult.fileName}"
+                        successMessage = "Encrypted backup generated: ${exportResult.fileName}"
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -204,13 +256,22 @@ class DataManagementViewModel @Inject constructor(
                         errorMessage = "Failed to create backup: ${e.localizedMessage}"
                     )
                 }
+            } finally {
+                passwordChars.fill('\u0000')
             }
         }
     }
 
     fun onBackupFileSelected(uri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isGenerating = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isGenerating = true,
+                    errorMessage = null,
+                    unlockErrorMessage = null,
+                    pendingEncryptedBackup = null
+                )
+            }
             try {
                 val inputStream = context.contentResolver.openInputStream(uri)
                 if (inputStream == null) {
@@ -232,6 +293,15 @@ class DataManagementViewModel @Inject constructor(
                             )
                         }
                     }
+                    is BackupInspectionResult.NeedsPassword -> {
+                        _uiState.update {
+                            it.copy(
+                                isGenerating = false,
+                                pendingEncryptedBackup = result,
+                                unlockErrorMessage = null
+                            )
+                        }
+                    }
                     is BackupInspectionResult.Invalid -> {
                         _uiState.update {
                             it.copy(
@@ -241,6 +311,8 @@ class DataManagementViewModel @Inject constructor(
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -249,6 +321,70 @@ class DataManagementViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    fun unlockEncryptedBackup(password: String) {
+        val pending = _uiState.value.pendingEncryptedBackup ?: return
+        val passwordChars = password.toCharArray()
+        if (passwordChars.isEmpty()) {
+            _uiState.update { it.copy(unlockErrorMessage = "Please enter the backup password.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUnlocking = true, unlockErrorMessage = null) }
+            try {
+                when (val result = backupRestoreEngine.inspectEncryptedBackup(pending.rawEnvelope, passwordChars)) {
+                    is BackupInspectionResult.Valid -> {
+                        _uiState.update {
+                            it.copy(
+                                isUnlocking = false,
+                                pendingEncryptedBackup = null,
+                                unlockErrorMessage = null,
+                                inspectedBackup = result
+                            )
+                        }
+                    }
+                    is BackupInspectionResult.Invalid -> {
+                        _uiState.update {
+                            it.copy(
+                                isUnlocking = false,
+                                unlockErrorMessage = result.reason
+                            )
+                        }
+                    }
+                    is BackupInspectionResult.NeedsPassword -> {
+                        _uiState.update {
+                            it.copy(
+                                isUnlocking = false,
+                                unlockErrorMessage = "Please enter the backup password."
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isUnlocking = false,
+                        unlockErrorMessage = e.localizedMessage ?: "Failed to unlock backup."
+                    )
+                }
+            } finally {
+                passwordChars.fill('\u0000')
+            }
+        }
+    }
+
+    fun dismissUnlockDialog() {
+        _uiState.update {
+            it.copy(
+                pendingEncryptedBackup = null,
+                unlockErrorMessage = null,
+                isUnlocking = false
+            )
         }
     }
 
@@ -274,6 +410,8 @@ class DataManagementViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(

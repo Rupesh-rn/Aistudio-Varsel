@@ -19,23 +19,21 @@ import javax.inject.Singleton
 @Singleton
 class CsvExportEngine @Inject constructor() {
 
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-    private val fileNameDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-
     /**
      * Builds RFC 4180 standard CSV content from transaction list.
      */
     fun generateCsvString(transactions: List<TransactionEntity>): String {
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
         val sb = StringBuilder()
-        
+
         // Header
         sb.append("ID,Date,Time,Description,Category,Type,Amount (INR),Bank,Account Last 4,Reference Number,Role,Transfer ID,Event ID,Raw Description\n")
 
         for (tx in transactions) {
             val dateStr = dateFormat.format(Date(tx.dateTimestamp))
             val timeStr = timeFormat.format(Date(tx.dateTimestamp))
-            
+
             sb.append(escape(tx.id.toString())).append(",")
             sb.append(escape(dateStr)).append(",")
             sb.append(escape(timeStr)).append(",")
@@ -78,6 +76,7 @@ class CsvExportEngine @Inject constructor() {
         transactions: List<TransactionEntity>
     ): FileExportResult = withContext(Dispatchers.IO) {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val fileNameDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
         val fileName = "varsel_transactions_${fileNameDateFormat.format(Date())}.csv"
         val file = File(exportDir, fileName)
 
@@ -110,11 +109,25 @@ class CsvExportEngine @Inject constructor() {
         }
     }
 
-    private fun escape(value: String): String {
-        return if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
-            "\"" + value.replace("\"", "\"\"") + "\""
+    internal fun escape(value: String): String {
+        val neutralized = if (
+            value.isNotEmpty() &&
+            (value[0] == '=' || value[0] == '+' || value[0] == '-' || value[0] == '@' || value[0] == '\t' || value[0] == '\r')
+        ) {
+            "'$value"
         } else {
             value
+        }
+
+        return if (
+            neutralized.contains(",") ||
+            neutralized.contains("\"") ||
+            neutralized.contains("\n") ||
+            neutralized.contains("\r")
+        ) {
+            "\"" + neutralized.replace("\"", "\"\"") + "\""
+        } else {
+            neutralized
         }
     }
 }

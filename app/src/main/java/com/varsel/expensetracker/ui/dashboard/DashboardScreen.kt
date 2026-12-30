@@ -129,14 +129,15 @@ fun DashboardScreen(
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
+        val currentError = uiState.error
         if (uiState.isLoading) {
             AppIconLoadingView(
                 title = "Varsel",
                 subtitle = "Securing your offline ledger..."
             )
-        } else if (uiState.error != null && uiState.balanceSummary.accounts.isEmpty() && uiState.recentTransactions.isEmpty()) {
+        } else if (currentError != null && uiState.balanceSummary.accounts.isEmpty() && uiState.recentTransactions.isEmpty()) {
             InlineErrorView(
-                error = uiState.error!!,
+                error = currentError,
                 title = "Unable to load dashboard",
                 onRetry = { viewModel.retryLoadDashboard() },
                 modifier = Modifier.align(Alignment.Center)

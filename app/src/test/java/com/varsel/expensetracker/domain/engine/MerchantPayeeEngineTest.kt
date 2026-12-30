@@ -275,4 +275,41 @@ class MerchantPayeeEngineTest {
         assertEquals("Bharti Airtel Limited", result.payees[0].displayName)
         assertEquals(PayeeType.MERCHANT, result.payees[0].type)
     }
+
+    @Test
+    fun formatDisplayName_removesHyphensCleanly() {
+        assertEquals("Sri Murugan Stores", MerchantPayeeEngine.formatDisplayName("SRI-MURUGAN STORES"))
+        assertEquals("Cafe Express", MerchantPayeeEngine.formatDisplayName("Cafe - Express"))
+        assertEquals("Tata Cliq", MerchantPayeeEngine.formatDisplayName("TATA-CLIQ-"))
+
+        val raw = "HDFC0MERUPI/SRI-MURUGAN STORES/XXXXX12345/srimurugan@hdfcbank/UPI/123456789012/pay"
+        val extracted = MerchantPayeeEngine.extract(tx(26, 450.0, raw, raw, bankName = "Indian Bank"))
+        assertEquals("Sri Murugan Stores", extracted.displayName)
+    }
+
+    @Test
+    fun extract_preservesSpecificSubBrandsOverParentBrands() {
+        val prime = MerchantPayeeEngine.extract(
+            tx(27, 299.0, "Amazon Prime Video", "HDFC0MERUPI/AMAZON PRIME VIDEO/XXXXX/primevideo@hdfcbank/UPI/123456789012/sub")
+        )
+        assertEquals("Prime Video", prime.displayName)
+        assertEquals(PayeeType.MERCHANT, prime.type)
+
+        val appleMusic = MerchantPayeeEngine.extract(
+            tx(28, 99.0, "Apple Music", "HDFC0MERUPI/APPLE MUSIC/XXXXX/applemusic@hdfcbank/UPI/123456789012/sub")
+        )
+        assertEquals("Apple Music", appleMusic.displayName)
+        assertEquals(PayeeType.MERCHANT, appleMusic.type)
+
+        val claude = MerchantPayeeEngine.extract(
+            tx(29, 1700.0, "ANTHROPIC", "POS/ANTHROPIC/123456789012")
+        )
+        assertEquals("Claude", claude.displayName)
+        assertEquals(PayeeType.MERCHANT, claude.type)
+
+        val spacelessVpa = MerchantPayeeEngine.extract(
+            tx(30, 149.0, "UPI", "HDFC0MERUPI/SUBSCRIPTION/XXXXX/primevideo@hdfcbank/UPI/123456789012/pay")
+        )
+        assertEquals("Prime Video", spacelessVpa.displayName)
+    }
 }

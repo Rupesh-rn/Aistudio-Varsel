@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.varsel.expensetracker.R
 
+private val bobWordRegex = Regex("\\bBOB\\b")
+
 @Composable
 fun BankLogoBadge(
     bankName: String,
@@ -136,11 +138,10 @@ fun BankLogoBadge(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "▲",
-                        color = Color.White,
-                        fontSize = (size.value * 0.38f).sp,
-                        fontWeight = FontWeight.Black
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_bank_axis),
+                        contentDescription = "Axis Bank",
+                        modifier = Modifier.size(size * 0.72f)
                     )
                 }
             }
@@ -168,7 +169,7 @@ fun BankLogoBadge(
         }
 
         // Bank of Baroda (Baroda Vermillion Sun)
-        normalized.contains("BARODA") || normalized.contains("BOB") || normalized.contains("BARB") -> {
+        normalized.contains("BARODA") || bobWordRegex.containsMatchIn(normalized) || normalized.contains("BARB") -> {
             Surface(
                 modifier = modifier.size(size),
                 shape = RoundedCornerShape(8.dp),
@@ -358,23 +359,13 @@ fun BankLogoBadge(
 
         // Airtel Payments Bank
         normalized.contains("AIRTEL") -> {
-            Surface(
-                modifier = modifier.size(size),
-                shape = RoundedCornerShape(8.dp),
-                color = Color(0xFFED1C24)
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "airtel",
-                        color = Color.White,
-                        fontSize = (size.value * 0.20f).sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ic_logo_airtel),
+                contentDescription = "Airtel Payments Bank",
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(8.dp))
+            )
         }
 
         // Yes Bank
