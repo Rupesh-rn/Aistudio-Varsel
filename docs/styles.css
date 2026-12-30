@@ -304,7 +304,6 @@ p { margin: 0; }
 .row-head h3 { font-size: 1.14rem; font-weight: 600; letter-spacing: -.025em; }
 .row-num { font-family: var(--font-mono); font-size: .74rem; font-weight: 500; letter-spacing: .05em; color: var(--muted); }
 .feature-rows p { font-family: var(--font-serif); font-size: 1.14rem; line-height: 1.45; color: var(--ink-soft); max-width: 34em; }
-.feature-cta { margin-top: 28px; }
 
 /* ---------- Values (privacy) ---------- */
 .values {
@@ -331,36 +330,6 @@ p { margin: 0; }
 .value-icon { width: 44px; height: 44px; color: var(--ink); margin-bottom: 44px; }
 .value-card h3 { font-size: 1.06rem; font-weight: 600; letter-spacing: -.022em; margin-bottom: 8px; }
 .value-card p { font-family: var(--font-serif); font-size: 1.03rem; line-height: 1.45; color: var(--ink-soft); }
-
-/* ---------- How it works ---------- */
-.how { padding-bottom: 40px; }
-.how-panel {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: stretch;
-  background: var(--lav); border-radius: 18px; padding: 26px;
-}
-.how-media {
-  overflow: hidden; border-radius: 12px;
-  display: flex; justify-content: center; align-items: flex-end;
-  min-height: 450px;
-  background: linear-gradient(155deg, #E7E0F3 0%, #F8EFE1 55%, #F5DCAB 100%);
-}
-.how-phone {
-  width: 220px;
-  background: #14100D; padding: 7px 7px 0;
-  border-radius: 28px 28px 0 0;
-  box-shadow: 0 22px 44px rgba(30, 18, 8, .26);
-}
-.how-phone img { width: 100%; border-radius: 22px 22px 0 0; }
-
-.how-copy { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 20px 26px 20px 0; }
-.how-title { font-size: clamp(1.4rem, 2.2vw, 1.78rem); font-weight: 600; letter-spacing: -.032em; line-height: 1.15; margin-bottom: 12px; }
-.how-intro { font-family: var(--font-serif); font-size: 1.09rem; line-height: 1.45; color: var(--ink-soft); margin-bottom: 22px; }
-.how-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.how-steps li { display: flex; gap: 16px; align-items: flex-start; }
-.how-steps .row-num { flex: none; width: 22px; padding-top: 3px; color: var(--amber-deep); }
-.how-steps h4 { font-size: 1rem; font-weight: 600; letter-spacing: -.012em; margin-bottom: 2px; }
-.how-steps p { font-family: var(--font-serif); font-size: .99rem; line-height: 1.42; color: var(--ink-soft); }
-.how-cta { margin-top: 26px; }
 
 /* ---------- Screenshots (journal) ---------- */
 .screens { padding-top: 56px; }
@@ -526,8 +495,6 @@ p { margin: 0; }
   .feature-grid { gap: 40px; }
   .visual-panel { min-height: 520px; }
   .visual-phone { width: 226px; }
-  .how-panel { gap: 32px; padding: 22px; }
-  .how-copy { padding-right: 14px; }
   .journal { grid-template-columns: 260px 1fr; gap: 36px; }
   .stamp { width: 244px; padding: 24px 20px 26px; }
   .stamp-main { font-size: 1.65rem; }
@@ -548,12 +515,6 @@ p { margin: 0; }
   .visual-phone { width: 240px; }
   .float-card { left: 24px; bottom: 28px; }
   .feature-rows p { max-width: 40em; }
-
-  .how-panel { grid-template-columns: 1fr; }
-  .how-media { min-height: 0; height: 380px; }
-  .how-phone { width: 196px; }
-  .how-copy { padding: 6px 10px 14px; }
-  .how-steps { max-width: 36em; }
 
   .journal { grid-template-columns: 1fr; gap: 0; }
   .stamp-wrap { display: none; }
@@ -615,13 +576,6 @@ p { margin: 0; }
   .values { padding: 68px 0 72px; }
   .values-title { margin-bottom: 34px; }
   .value-card { padding: 24px 22px 26px; }
-
-  .how { padding-bottom: 16px; }
-  .how-panel { padding: 14px; gap: 20px; border-radius: 16px; }
-  .how-media { height: 350px; }
-  .how-phone { width: 182px; }
-  .how-copy { padding: 4px 6px 10px; }
-  .how-intro { font-size: 1.02rem; }
 
   .screens { padding-top: 44px; }
   .journal-sub { margin-bottom: 26px; }
