@@ -59,6 +59,8 @@ import com.varsel.expensetracker.domain.engine.PayeeBreakdownResult
 import com.varsel.expensetracker.domain.engine.PayeeFilter
 import com.varsel.expensetracker.domain.engine.PayeeSummary
 import com.varsel.expensetracker.domain.engine.PayeeType
+import com.varsel.expensetracker.ui.components.MerchantBrandLogoCatalog
+import com.varsel.expensetracker.ui.components.MerchantBrandLogoTile
 import com.varsel.expensetracker.ui.design.CategoryPalette
 import com.varsel.expensetracker.ui.motion.RegisterBackdropBlur
 import com.varsel.expensetracker.ui.motion.rememberAnimatedProgress
@@ -308,19 +310,35 @@ private fun PayeeRow(
             .testTag("payee_row_${payee.key.take(24)}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(badgeBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = payee.type.name,
-                tint = accentColor,
-                modifier = Modifier.size(18.dp)
+        val brandLogoRes = remember(payee.type, payee.displayName) {
+            if (payee.type == PayeeType.MERCHANT) {
+                MerchantBrandLogoCatalog.getBrandLogo(payee.displayName)
+            } else {
+                null
+            }
+        }
+        if (brandLogoRes != null) {
+            MerchantBrandLogoTile(
+                logoRes = brandLogoRes,
+                contentDescription = "${payee.displayName} logo",
+                size = 36.dp,
+                cornerRadius = 10.dp
             )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = payee.type.name,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))

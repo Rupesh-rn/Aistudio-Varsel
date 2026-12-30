@@ -239,7 +239,7 @@ fun IncomeCategoryChart(
                         maxLines = 1
                     )
 
-                    if (selectedPercentage != null) {
+                    if (selectedPercentage != null && selectedModel != null) {
                         Text(
                             text = "%.1f%% of total".format(Locale.ENGLISH, selectedPercentage),
                             style = MaterialTheme.typography.labelSmall.copy(
@@ -247,7 +247,7 @@ fun IncomeCategoryChart(
                                 fontSize = 10.5.sp,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = incomeCategoryColor(selectedModel!!.category),
+                            color = incomeCategoryColor(selectedModel.category),
                             modifier = Modifier.padding(top = 3.dp)
                         )
                     } else {
@@ -273,7 +273,11 @@ fun IncomeCategoryChart(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
-                    .clickable { onCategoryClick?.invoke(selectedCategory!!) },
+                    .clickable {
+                        selectedCategory?.let { category ->
+                            onCategoryClick?.invoke(category)
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Surface(

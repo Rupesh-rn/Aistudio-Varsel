@@ -274,10 +274,10 @@ fun TransactionScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                if (uiState.error != null) {
+                uiState.error?.let { currentError ->
                     item(key = "error_banner") {
                         AppErrorBanner(
-                            error = uiState.error!!,
+                            error = currentError,
                             onDismiss = { viewModel.dismissError() },
                             onRetry = { viewModel.retryLoading() }
                         )

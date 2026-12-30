@@ -121,33 +121,6 @@ object MerchantPayeeEngine {
         "studio", "cinema", "cinemas", "theatre", "books", "optics", "optical"
     )
 
-    private val knownBrands: List<Pair<Regex, String>> = listOf(
-        Regex("\\bswiggy\\s+instamart\\b", RegexOption.IGNORE_CASE) to "Swiggy Instamart",
-        Regex("\\bswiggy\\b", RegexOption.IGNORE_CASE) to "Swiggy",
-        Regex("\\bzomato\\b", RegexOption.IGNORE_CASE) to "Zomato",
-        Regex("\\bzepto\\b", RegexOption.IGNORE_CASE) to "Zepto",
-        Regex("\\bblinkit\\b", RegexOption.IGNORE_CASE) to "Blinkit",
-        Regex("\\bbigbasket\\b", RegexOption.IGNORE_CASE) to "BigBasket",
-        Regex("\\bd\\s*mart\\b", RegexOption.IGNORE_CASE) to "DMart",
-        Regex("\\bamazon\\b", RegexOption.IGNORE_CASE) to "Amazon",
-        Regex("\\bflipkart\\b", RegexOption.IGNORE_CASE) to "Flipkart",
-        Regex("\\bmyntra\\b", RegexOption.IGNORE_CASE) to "Myntra",
-        Regex("\\buber\\b", RegexOption.IGNORE_CASE) to "Uber",
-        Regex("\\bola\\b", RegexOption.IGNORE_CASE) to "Ola",
-        Regex("\\brapido\\b", RegexOption.IGNORE_CASE) to "Rapido",
-        Regex("\\bstarbucks\\b", RegexOption.IGNORE_CASE) to "Starbucks",
-        Regex("\\bmcdonald'?s?\\b", RegexOption.IGNORE_CASE) to "McDonald's",
-        Regex("\\bnetflix\\b", RegexOption.IGNORE_CASE) to "Netflix",
-        Regex("\\bspotify\\b", RegexOption.IGNORE_CASE) to "Spotify",
-        Regex("\\byoutube\\b", RegexOption.IGNORE_CASE) to "YouTube",
-        Regex("\\bapple\\b", RegexOption.IGNORE_CASE) to "Apple",
-        Regex("\\bgoogle\\b", RegexOption.IGNORE_CASE) to "Google",
-        Regex("\\bairtel\\b", RegexOption.IGNORE_CASE) to "Bharti Airtel Limited",
-        Regex("\\bjio\\b", RegexOption.IGNORE_CASE) to "Jio",
-        Regex("\\bindian\\s+railways?\\b", RegexOption.IGNORE_CASE) to "Indian Railways",
-        Regex("\\birctc\\b", RegexOption.IGNORE_CASE) to "IRCTC"
-    )
-
     fun extract(transaction: Transaction): ExtractedPayee {
         return extractFromText(
             description = transaction.description,
@@ -611,10 +584,8 @@ object MerchantPayeeEngine {
         return PayeeType.PERSON
     }
 
-    private fun matchKnownBrand(text: String): String? {
-        if (text.isBlank()) return null
-        return knownBrands.firstOrNull { (regex, _) -> regex.containsMatchIn(text) }?.second
-    }
+    private fun matchKnownBrand(text: String): String? =
+        KnownBrandCatalog.matchCanonicalName(text)
 
     private fun cleanFallbackDescription(text: String): String {
         var result = text.trim()
@@ -669,7 +640,10 @@ object MerchantPayeeEngine {
     }
 
     fun formatDisplayName(raw: String): String {
-        val cleaned = raw.replace(whitespaceRegex, " ").trim()
+        val cleaned = raw
+            .replace('-', ' ')
+            .replace(whitespaceRegex, " ")
+            .trim()
         if (cleaned.isBlank()) return ""
         val letters = cleaned.filter { it.isLetter() }
         val isAllUpper = letters.isNotEmpty() && letters.all { it.isUpperCase() }

@@ -552,8 +552,9 @@ class DataQualityAuditEngine @Inject constructor(
         val threeDaysMs = 3 * 24 * 60 * 60 * 1000L
 
         // 10a. Check broken transferLinkIds (partner transaction was deleted)
-        val linkedGroups = transactions.filter { !it.transferLinkId.isNullOrBlank() }
-            .groupBy { it.transferLinkId!! }
+        val linkedGroups = transactions
+            .mapNotNull { tx -> tx.transferLinkId?.takeIf { it.isNotBlank() }?.let { it to tx } }
+            .groupBy({ it.first }, { it.second })
         for ((_, group) in linkedGroups) {
             if (group.size == 1) {
                 val lonely = group.first()
@@ -856,8 +857,9 @@ class DataQualityAuditEngine @Inject constructor(
 
         val lentTransactions = transactions.filter { it.role == TransactionRole.LENT.name }
         val reimbursementsByLink = transactions
-            .filter { it.role == TransactionRole.REIMBURSEMENT.name && !it.transactionLinkId.isNullOrBlank() }
-            .groupBy { it.transactionLinkId!! }
+            .filter { it.role == TransactionRole.REIMBURSEMENT.name }
+            .mapNotNull { tx -> tx.transactionLinkId?.takeIf { it.isNotBlank() }?.let { it to tx } }
+            .groupBy({ it.first }, { it.second })
             .mapValues { entry -> entry.value.sumOf { it.amount } }
 
         val allocByLink = allocations.groupBy { it.transactionLinkId }

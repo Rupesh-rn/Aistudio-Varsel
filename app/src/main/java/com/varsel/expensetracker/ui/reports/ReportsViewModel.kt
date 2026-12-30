@@ -1711,12 +1711,12 @@ val financialEvents =
 
         val bankAccounts = transactions
             .asSequence()
-            .filter {
-                !it.accountId.isNullOrBlank() && it.accountId != ReportsAccount.CASH_ID
+            .mapNotNull { tx ->
+                val accountId = tx.accountId?.takeIf { it.isNotBlank() && it != ReportsAccount.CASH_ID }
+                    ?: return@mapNotNull null
+                accountId to tx
             }
-            .groupBy {
-                it.accountId!!
-            }
+            .groupBy({ it.first }, { it.second })
             .map { (accountId, accountTransactions) ->
 
                 val last4 =

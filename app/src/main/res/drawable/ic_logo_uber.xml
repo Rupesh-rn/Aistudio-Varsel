@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#000000"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Clean geometric Uber U mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M13,12 L18.5,12 L18.5,25.5 C18.5,29 20.8,31.2 24,31.2 C27.2,31.2 29.5,29 29.5,25.5 L29.5,12 L35,12 L35,25.8 C35,32 30.5,36.2 24,36.2 C17.5,36.2 13,32 13,25.8 Z" />
+</vector>

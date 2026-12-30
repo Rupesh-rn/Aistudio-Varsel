@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#00703C"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Yellow accent bottom ribbon -->
+    <path
+        android:fillColor="#F9D616"
+        android:pathData="M8,36.5 L40,36.5 L40,39.5 L8,39.5 Z" />
+    <!-- Stylized geometric D mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M14,10 L25,10 C32.2,10 37,14.8 37,22 C37,29.2 32.2,34 25,34 L14,34 Z M19.5,15 L19.5,29 L24.6,29 C28.8,29 31.4,26.3 31.4,22 C31.4,17.7 28.8,15 24.6,15 Z" />
+</vector>

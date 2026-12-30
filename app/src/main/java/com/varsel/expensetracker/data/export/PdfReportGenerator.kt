@@ -25,11 +25,6 @@ import javax.inject.Singleton
 @Singleton
 class PdfReportGenerator @Inject constructor() {
 
-    private val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-    private val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
-    private val fileNameDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-    private val currencyFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
-
     private val pageWidth = 595
     private val pageHeight = 842
     private val margin = 36f
@@ -39,6 +34,8 @@ class PdfReportGenerator @Inject constructor() {
         periodTitle: String,
         outputStream: OutputStream
     ) = withContext(Dispatchers.IO) {
+        val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+        val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
         val document = PdfDocument()
 
         val totalIncome = transactions.filter { it.type.equals("INCOME", ignoreCase = true) || it.type.equals("CREDIT", ignoreCase = true) }.sumOf { it.amount }
@@ -310,6 +307,7 @@ class PdfReportGenerator @Inject constructor() {
         periodTitle: String
     ): FileExportResult = withContext(Dispatchers.IO) {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val fileNameDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
         val fileName = "varsel_statement_${fileNameDateFormat.format(Date())}.pdf"
         val file = File(exportDir, fileName)
 
@@ -341,8 +339,8 @@ class PdfReportGenerator @Inject constructor() {
 
     private fun formatCurrency(amount: Double): String {
         return try {
-            currencyFormat.format(amount)
-        } catch (e: Exception) {
+            NumberFormat.getCurrencyInstance(Locale("en", "IN")).format(amount)
+        } catch (_: Exception) {
             String.format(Locale.US, "₹%.2f", amount)
         }
     }

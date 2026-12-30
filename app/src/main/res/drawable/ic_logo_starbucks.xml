@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#00704A"
+        android:pathData="M10,0 L38,0 A10,10 0,0 1 48,10 L48,38 A10,10 0,0 1 38,48 L10,48 A10,10 0,0 1 0,38 L0,10 A10,10 0,0 1 10,0 Z" />
+    <!-- Outer crisp white ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:pathData="M24,7.5 A16.5,16.5 0,1 1 23.99,7.5 Z" />
+    <!-- Iconic green-and-white crown star emblem -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,11 L26.9,18.2 L34.6,18.7 L28.7,23.6 L30.6,31.1 L24,26.9 L17.4,31.1 L19.3,23.6 L13.4,18.7 L21.1,18.2 Z" />
+    <!-- Subtle inner dot -->
+    <path
+        android:fillColor="#00704A"
+        android:pathData="M24,19.5 A3.5,3.5 0,1 1 23.99,19.5 Z" />
+</vector>
