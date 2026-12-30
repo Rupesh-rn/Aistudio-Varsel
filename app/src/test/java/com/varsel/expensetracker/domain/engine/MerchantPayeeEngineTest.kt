@@ -275,4 +275,15 @@ class MerchantPayeeEngineTest {
         assertEquals("Bharti Airtel Limited", result.payees[0].displayName)
         assertEquals(PayeeType.MERCHANT, result.payees[0].type)
     }
+
+    @Test
+    fun formatDisplayName_removesHyphensCleanly() {
+        assertEquals("Sri Murugan Stores", MerchantPayeeEngine.formatDisplayName("SRI-MURUGAN STORES"))
+        assertEquals("Cafe Express", MerchantPayeeEngine.formatDisplayName("Cafe - Express"))
+        assertEquals("Tata Cliq", MerchantPayeeEngine.formatDisplayName("TATA-CLIQ-"))
+
+        val raw = "HDFC0MERUPI/SRI-MURUGAN STORES/XXXXX12345/srimurugan@hdfcbank/UPI/123456789012/pay"
+        val extracted = MerchantPayeeEngine.extract(tx(26, 450.0, raw, raw, bankName = "Indian Bank"))
+        assertEquals("Sri Murugan Stores", extracted.displayName)
+    }
 }

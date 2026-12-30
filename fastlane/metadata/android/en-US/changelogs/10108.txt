@@ -1,1 +1,2 @@
 - Improved in-app What's New and Changelog history to load directly from Fastlane release notes so app and release changelogs always stay in sync.
+- Removed hyphens (-) from auto-generated payee and merchant display names in Reports.

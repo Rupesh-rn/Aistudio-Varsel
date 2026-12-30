@@ -669,7 +669,10 @@ object MerchantPayeeEngine {
     }
 
     fun formatDisplayName(raw: String): String {
-        val cleaned = raw.replace(whitespaceRegex, " ").trim()
+        val cleaned = raw
+            .replace('-', ' ')
+            .replace(whitespaceRegex, " ")
+            .trim()
         if (cleaned.isBlank()) return ""
         val letters = cleaned.filter { it.isLetter() }
         val isAllUpper = letters.isNotEmpty() && letters.all { it.isUpperCase() }
